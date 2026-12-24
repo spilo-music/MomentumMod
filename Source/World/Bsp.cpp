@@ -205,11 +205,17 @@ World LoadWorld(const char *path)
     {
         auto entity = it->str();
         auto type = Property(entity, "classname");
-        if (type == "info_player_start")
+        if (type == "info_player_start" || type == "info_teleport_destination")
         {
-            world.spawn = ParseVector(Property(entity, "origin")) + Vec{0,0,64};
-            world.yaw = ParseVector(Property(entity, "angles")).y;
-            found = true;
+            Destination point;
+            point.position = ParseVector(Property(entity, "origin")) + Vec{0,0,64};
+            point.yaw = ParseVector(Property(entity, "angles")).y;
+            if (type == "info_player_start")
+            {
+                world.spawn = point;
+                found = true;
+            }
+            else world.destinations.push_back(point);
         }
         if (type == "func_brush" || type == "func_rotating")
         {

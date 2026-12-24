@@ -10,7 +10,9 @@
 @implementation FlightView
 {
     std::unique_ptr<Renderer> renderer;
-    Camera camera, spawn;
+    Camera camera;
+    std::vector<Camera> locations;
+    size_t location;
     std::array<bool, 128> keys;
     double last;
     BOOL captured;
@@ -23,12 +25,23 @@
     if (!path) throw std::runtime_error("TriggerTests.bsp missing");
     auto world = LoadWorld(path.fileSystemRepresentation);
     renderer = std::make_unique<Renderer>(self.device, world);
-    spawn = {world.spawn, world.yaw * float(M_PI / 180), 0};
-    camera = spawn;
+    auto addLocation = [&](Destination point)
+    {
+        locations.push_back({point.position, point.yaw * float(M_PI / 180), 0});
+    };
+    addLocation(world.spawn);
+    for (auto point : world.destinations)
+        if (simd_distance(point.position, world.spawn.position) > 32) addLocation(point);
+    camera = locations.front();
     self.depthStencilPixelFormat = MTLPixelFormatDepth32Float;
     self.clearColor = MTLClearColorMake(.54, .69, .79, 1);
     self.preferredFramesPerSecond = 120;
     capture = NSProcessInfo.processInfo.environment[@"MomentumCapture"];
+    if (capture)
+    {
+        auto index = NSProcessInfo.processInfo.environment[@"MomentumLocation"].integerValue;
+        camera = locations.at(size_t(index));
+    }
     self.framebufferOnly = !capture;
     self.window.delegate = self;
     [self.window makeFirstResponder:self];
@@ -49,8 +62,8 @@
     }
     keys.fill(false);
     self.window.acceptsMouseMovedEvents = enabled;
-    self.window.title = enabled ? @"Momentum  ·  TriggerTests     |     WASD   Move     Q / E   Down / Up     Shift   Fast     R   Reset     Esc   Release"
-                                : @"Momentum  ·  TriggerTests     |     Click to fly     ·     WASD + Mouse     ·     Q / E   Down / Up";
+    self.window.title = enabled ? @"Momentum  ·  TriggerTests     |     WASD   Move     Q / E   Down / Up     Tab   Next     Shift   Fast     R   Reset     Esc   Release"
+                                : @"Momentum  ·  TriggerTests     |     Click to fly     ·     WASD + Mouse     ·     Tab   Next area";
 }
 
 - (void)windowDidResignKey:(NSNotification *)note { [self setFlight:NO]; }
@@ -68,7 +81,13 @@
 - (void)keyDown:(NSEvent *)event
 {
     if (event.keyCode == 53) [self setFlight:NO];
-    else if (event.keyCode == 15) camera = spawn;
+    else if (event.keyCode == 15 || event.keyCode == 48)
+    {
+        if (event.isARepeat) return;
+        size_t step = (event.modifierFlags & NSEventModifierFlagShift) ? locations.size() - 1 : 1;
+        location = event.keyCode == 15 ? 0 : (location + step) % locations.size();
+        camera = locations[location];
+    }
     else if (event.keyCode < keys.size()) keys[event.keyCode] = true;
 }
 

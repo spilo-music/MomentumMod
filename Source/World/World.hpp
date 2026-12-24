@@ -14,10 +14,16 @@ struct Vertex
     simd_int4 tile;
 };
 
+struct Destination
+{
+    Vec position;
+    float yaw;
+};
+
 struct World
 {
-    Vec spawn{};
-    float yaw = 0;
+    Destination spawn{};
+    std::vector<Destination> destinations;
     std::vector<Vertex> vertices;
     std::vector<float> lighting;
 };

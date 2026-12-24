@@ -10,6 +10,12 @@ struct Vertex
     int4 tile;
 };
 
+struct Placement
+{
+    float3 origin;
+    float3x3 rotation;
+};
+
 struct View
 {
     float3 eye;
@@ -29,9 +35,17 @@ struct Output
 };
 
 vertex Output Project(uint index [[vertex_id]], const device Vertex *mesh [[buffer(0)]],
-                      constant View &view [[buffer(1)]])
+                      constant View &view [[buffer(1)]], uint instance [[instance_id]],
+                      const device Placement *placements [[buffer(2)]])
 {
     Vertex v = mesh[index];
+    if (v.tile.x == -2)
+    {
+        Placement pose = placements[instance];
+        v.position = pose.origin + pose.rotation * v.position;
+        float3 normal = pose.rotation * v.color;
+        v.color = float3(.64 + .5 * max(0.f,dot(normal,float3(.36,-.48,.8))));
+    }
     float3 p = v.position - view.eye;
     float depth = dot(p, view.forward);
     float4 clip = float4(dot(p, view.right), dot(p, view.up), depth - 1.0, depth);

@@ -24,6 +24,17 @@ struct Texture
     std::vector<uint8_t> pixels;
 };
 
+struct Placement
+{
+    Vec origin;
+    simd_float3x3 rotation;
+};
+
+struct PropBatch
+{
+    size_t index, length, first, count, texture;
+};
+
 struct World
 {
     Collision collision;
@@ -34,6 +45,10 @@ struct World
     std::vector<float> lighting;
     std::vector<Texture> textures;
     std::vector<int> materials;
+    std::vector<Placement> placements;
+    std::vector<Vertex> propVertices;
+    std::vector<uint32_t> propIndices;
+    std::vector<PropBatch> propBatches;
     size_t props = 0;
     size_t overlays = 0;
 

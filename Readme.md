@@ -44,9 +44,12 @@ The importer writes optimized local BSP copies and texture packs. It skips bundl
 
 The four training maps start at a lesson destination to bypass their scripted waiting rooms. Use N and Shift+N to cycle forward and backward through map destinations.
 
-To check geometry, player clearance and the distance to the floor, run the map test after importing.
+The importer looks for materials in the map first, then in the supplied content folder, then at matching paths in the same ZIP. It skips conflicting shared assets. Pass `--content /path/to/momentum` to use an unpacked installation containing `models` and `materials`. Reimport after adding files. The importer uses the first frame of animated textures.
+
+To check texture conversion, model indices, geometry and player clearance, run the tests after importing.
 
 ```sh
+python3 -B Tests/AssetTest.py
 clang++ -O1 -std=c++20 Tests/MapTest.cpp Source/World/{Bsp,Assets}.cpp Source/Physics/Collision.cpp -o /tmp/MapTest
 /tmp/MapTest "$Library"/*.bsp
 ```
@@ -99,7 +102,7 @@ The title shows track, stage and elapsed simulation time. Start zones arm the ti
 
 ## Scope
 
-The importer decompresses LZMA sections for VBSP 20, 21 and 25. Version 25 overlays and displacement surfaces are unsupported. Imported levels omit prop models. Swept hull tests cover static solid brushes, player clips and displacement triangles. Brush entities stay at their initial transforms. The procedural grid marks surfaces without a resolved base texture. The trigger system handles the map’s player-facing movement rules, including name filters, speed changes, movement restrictions and slide flags. It uses the public 0.8.7 teleport mode defaults. Weapon templates track spawn and removal events only. There is no playable weapon system, Source scripting engine or dynamic prop simulation. Timing is local, with no leaderboard submission.
+The importer decompresses LZMA sections for VBSP 20, 21 and 25. Version 25 overlays and displacement surfaces are unsupported. Imported levels render embedded MDL, VVD and DX90 VTX meshes with Metal instancing. Repeated models share geometry. Props use their initial pose and approximate directional shading. Swept hull tests cover static solid brushes, player clips and displacement triangles. Brush entities stay at their initial transforms. The procedural grid marks surfaces without a resolved base texture. The trigger system handles the map’s player-facing movement rules, including name filters, speed changes, movement restrictions and slide flags. It uses the public 0.8.7 teleport mode defaults. Weapon templates track spawn and removal events only. There is no playable weapon system, Source scripting engine or dynamic prop simulation. Timing is local, with no leaderboard submission.
 
 ## Verify a frame
 

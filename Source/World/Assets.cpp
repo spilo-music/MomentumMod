@@ -38,6 +38,15 @@ Pixel Color(int value)
 Texture Decode(Reader &input)
 {
     int w = input.count(8192), h = input.count(8192), format = input.read<int>();
+    if (format == 0 && w && h)
+    {
+        int length = w*h*4;
+        if (input.read<int>() != length) throw std::runtime_error("Invalid RGBA texture");
+        Texture image{w,h,std::vector<uint8_t>(length)};
+        if (!input.file.read(reinterpret_cast<char *>(image.pixels.data()),length))
+            throw std::runtime_error("Missing RGBA pixels");
+        return image;
+    }
     int stride = format == 15 ? 16 : 8;
     int length = ((w+3)/4)*((h+3)/4)*stride;
     if (!w || !h || (format != 13 && format != 15 && format != 20) || input.read<int>() != length)
@@ -82,52 +91,39 @@ Texture Decode(Reader &input)
     return result;
 }
 
-struct Transform
+Placement ReadPlacement(Reader &input)
 {
-    Vec origin;
-    simd_float3x3 rotation;
-
-    explicit Transform(Reader &input)
-    {
-        auto v = input.read<std::array<float,6>>();
-        origin = {v[0],v[1],v[2]};
-        float scale = M_PI/180;
-        auto yaw = simd_quaternion(v[4]*scale,Vec{0,0,1});
-        auto pitch = simd_quaternion(v[3]*scale,Vec{0,1,0});
-        auto roll = simd_quaternion(v[5]*scale,Vec{1,0,0});
-        rotation = simd_matrix3x3(simd_mul(simd_mul(yaw,pitch),roll));
-    }
-};
+    auto v = input.read<std::array<float,6>>();
+    float scale = M_PI/180;
+    auto yaw = simd_quaternion(v[4]*scale,Vec{0,0,1});
+    auto pitch = simd_quaternion(v[3]*scale,Vec{0,1,0});
+    auto roll = simd_quaternion(v[5]*scale,Vec{1,0,0});
+    return {{v[0],v[1],v[2]},simd_matrix3x3(simd_mul(simd_mul(yaw,pitch),roll))};
+}
 
 void Model(World &world, Reader &input)
 {
     int count = input.count(65536), parts = input.count(4096);
-    std::vector<Transform> instances;
-    for (int i = 0; i < count; ++i) instances.emplace_back(input);
+    size_t first = world.placements.size();
+    for (int i = 0; i < count; ++i) world.placements.push_back(ReadPlacement(input));
     world.props += count;
     for (int part = 0; part < parts; ++part)
     {
         int texture = input.count(world.textures.size()+2);
         int size = input.count(1000000), length = input.count(6000000);
-        if (length%3 || size_t(length)*count + world.vertices.size() > 8000000)
+        size_t base = world.propVertices.size();
+        if (!size || !count || !length || length%3 || base+size > 4000000 ||
+            world.propIndices.size()+length > 16000000)
             throw std::runtime_error("Invalid prop geometry");
-        std::vector<std::array<float,8>> source(size);
-        for (auto &v : source) v = input.read<std::array<float,8>>();
-        std::vector<int> indices(length);
-        for (auto &index : indices) index = input.count(size-1);
-        std::vector<Vertex> vertices(size);
-        for (auto &instance : instances)
+        world.propBatches.push_back({world.propIndices.size(),size_t(length),first,size_t(count),
+                                     size_t(std::max(0,texture-2))});
+        for (int i = 0; i < size; ++i)
         {
-            for (int i = 0; i < size; ++i)
-            {
-                auto v = source[i];
-                auto p = instance.origin + simd_mul(instance.rotation,Vec{v[0],v[1],v[2]});
-                auto normal = simd_mul(instance.rotation,Vec{v[3],v[4],v[5]});
-                float shade = .64f + .5f*std::max(0.f,simd_dot(normal,Vec{.36f,-.48f,.8f}));
-                vertices[i] = {p,{shade,shade,shade},{},{v[6],v[7]},{-1,0,0,texture}};
-            }
-            for (int index : indices) world.vertices.push_back(vertices[index]);
+            auto v = input.read<std::array<float,8>>();
+            world.propVertices.push_back({{v[0],v[1],v[2]},{v[3],v[4],v[5]},{},{v[6],v[7]},{-2,0,0,texture}});
         }
+        for (int i = 0; i < length; ++i)
+            world.propIndices.push_back(uint32_t(base+input.count(size-1)));
     }
 }
 }

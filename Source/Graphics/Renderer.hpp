@@ -16,7 +16,8 @@ class Renderer
     id<MTLCommandQueue> queue;
     id<MTLRenderPipelineState> pipeline;
     id<MTLDepthStencilState> depth;
-    id<MTLBuffer> mesh, light;
+    id<MTLBuffer> mesh, light, props, indices, placements;
+    std::vector<PropBatch> propBatches;
     struct Batch
     {
         NSUInteger start, length, texture;

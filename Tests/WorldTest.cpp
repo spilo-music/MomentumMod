@@ -25,7 +25,10 @@ void TestAssets(const World &level, const char *path)
     {
         assert(level.props == 74);
         assert(level.textures.size() >= 25);
-        assert(level.vertices.size() > 100000);
+        size_t vertices = level.vertices.size();
+        for (auto batch : level.propBatches) vertices += batch.length*batch.count;
+        assert(vertices > 100000 && level.placements.size() == 74);
+        for (auto index : level.propIndices) assert(index < level.propVertices.size());
     }
     if (map == "TriggerTests" && getenv("TestTriggerAssets"))
     {

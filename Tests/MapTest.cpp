@@ -11,6 +11,20 @@ int main(int argc,char **argv)
         try
         {
             auto world = LoadWorld(argv[i]);
+            size_t triangles = 0;
+            for (auto batch : world.propBatches)
+            {
+                if (batch.index+batch.length > world.propIndices.size() ||
+                    batch.first+batch.count > world.placements.size() || batch.texture > world.textures.size())
+                    throw std::runtime_error("Invalid prop batch");
+                triangles += batch.length/3*batch.count;
+            }
+            for (auto index : world.propIndices)
+                if (index >= world.propVertices.size()) throw std::runtime_error("Invalid prop vertex");
+            for (auto &v : world.propVertices)
+                if (!std::isfinite(simd_length(v.position)) || !std::isfinite(simd_length(v.surface)))
+                    throw std::runtime_error("Invalid prop coordinates");
+            printf("%zu textures %zu placements %zu prop triangles ",world.textures.size(),world.props,triangles);
             auto feet = world.spawn.position - Vec{0,0,64};
             bool blocked = world.collision.sweep(feet,Vec{}).inside;
             float drop = world.collision.sweep(feet,Vec{0,0,-4096}).fraction * 4096;

@@ -11,26 +11,36 @@ def name(data, offset):
     return data[offset:data.index(b'\0', offset)].decode().lower().replace('\\', '/')
 
 
-def props(data, directory, entities):
+def static_props(table, groups):
+    count = integer(table,0)
+    if not count:
+        return
+    if count < 0 or count > (len(table)-12)//128:
+        raise ValueError('Invalid prop dictionary')
+    names = [name(table,4+128*i) for i in range(count)]
+    offset = 4+128*count
+    offset += 4+2*integer(table,offset)
+    total = integer(table,offset)
+    if not total:
+        return
+    stride, remainder = divmod(len(table)-offset-4,total)
+    if total < 0 or remainder or stride < 36:
+        raise ValueError('Invalid prop table')
+    for i in range(total):
+        entry = offset+4+i*stride
+        model = names[unpack_from('<H',table,entry+24)[0]]
+        groups[model,integer(table,entry+32)].append(table[entry:entry+24])
+
+
+def props(data, directory, entities, table=None):
     groups = defaultdict(list)
-    for i in range(integer(directory, 0)):
-        key, _, version, start, size = unpack_from('<4sHHii', directory, 4 + 16*i)
-        if key != b'prps' or version != 10:
-            continue
-        count = integer(data, start)
-        names = [name(data, start + 4 + 128*j) for j in range(count)]
-        offset = start + 4 + 128*count
-        offset += 4 + 2*integer(data, offset)
-        total = integer(data, offset)
-        if not total:
-            continue
-        stride, remainder = divmod(start + size - offset - 4, total)
-        if remainder or stride < 36:
-            raise ValueError('Invalid prop table')
-        for j in range(total):
-            entry = offset + 4 + j*stride
-            model = names[unpack_from('<H', data, entry+24)[0]]
-            groups[model, integer(data, entry+32)].append(data[entry:entry+24])
+    if table is not None:
+        static_props(table,groups)
+    elif directory:
+        for i in range(integer(directory,0)):
+            key, _, version, start, size = unpack_from('<4sHHii',directory,4+16*i)
+            if key == b'prps' and version == 10:
+                static_props(data[start:start+size],groups)
     for block in re.findall(rb'\{[^{}]*\}', entities):
         fields = dict(re.findall(r'"([^"]+)"\s*"([^"]*)"', block.decode(errors='replace')))
         model = fields.get('model', '').lower()
@@ -68,14 +78,15 @@ def triangles(vtx, mesh):
                     yield from (strip[k-2+(k%2)], strip[k-1-(k%2)], strip[k])
 
 
-def meshes(files, path, skin, material):
-    mdl, vvd, vtx = (files[path[:-3]+suffix].read_bytes() for suffix in ('mdl', 'vvd', 'dx90.vtx'))
+def meshes(read, path, skin, material):
+    mdl, vvd, vtx = (read(path[:-3]+suffix) for suffix in ('mdl', 'vvd', 'dx90.vtx'))
     if mdl[:4] != b'IDST' or vvd[:4] != b'IDSV' or integer(vtx, 0) != 7:
         raise ValueError(path)
     if not mdl[8:12] == vvd[8:12] == vtx[16:20]:
         raise ValueError('Mismatched model files ' + path)
-    _, textures, _, roots, slots, skins, table, bodies, parts = unpack_from('<9i', mdl, 204)
-    root = name(mdl, integer(mdl, roots))
+    _, textures, folders, roots, slots, skins, table, bodies, parts = unpack_from('<9i', mdl, 204)
+    paths = [name(mdl,integer(mdl,roots+i*4)).rstrip('/')+'/' for i in range(folders)]
+    paths.append('')
     order = vertex_table(vvd)
     for b in range(bodies):
         body = parts + 16*b
@@ -90,7 +101,11 @@ def meshes(files, path, skin, material):
             slot, _, length, first = unpack_from('<4i', mdl, model+offset+i*116)
             index = unpack_from('<H', mdl, table + 2*((skin if 0 <= skin < skins else 0)*slots + slot))[0]
             text = textures + 64*index
-            texture = material(root + name(mdl, text+integer(mdl, text)))
+            filename = name(mdl, text+integer(mdl, text))
+            for root in paths:
+                texture = material(root + filename)
+                if texture:
+                    break
             faces = list(triangles(vtx, lod+integer(vtx, lod+4)+i*9))
             if not faces:
                 continue

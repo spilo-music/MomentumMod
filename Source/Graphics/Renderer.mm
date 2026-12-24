@@ -63,6 +63,17 @@ Renderer::Renderer(id<MTLDevice> device, const World &world)
             batches.push_back({i,0,texture});
         batches.back().length += 3;
     }
+    propBatches = world.propBatches;
+    if (!propBatches.empty())
+    {
+        props = [device newBufferWithBytes:world.propVertices.data() length:world.propVertices.size()*sizeof(Vertex)
+                                   options:MTLResourceStorageModeShared];
+        indices = [device newBufferWithBytes:world.propIndices.data() length:world.propIndices.size()*sizeof(uint32_t)
+                                     options:MTLResourceStorageModeShared];
+        placements = [device newBufferWithBytes:world.placements.data() length:world.placements.size()*sizeof(Placement)
+                                        options:MTLResourceStorageModeShared];
+        if (!props || !indices || !placements) throw std::runtime_error("Metal prop allocation failed");
+    }
     mesh = [device newBufferWithBytes:world.vertices.data() length:count*sizeof(Vertex) options:MTLResourceStorageModeShared];
     light = [device newBufferWithBytes:world.lighting.data() length:world.lighting.size()*sizeof(float) options:MTLResourceStorageModeShared];
     if (!queue || !depth || !mesh || !light) throw std::runtime_error("Metal allocation failed");
@@ -82,6 +93,8 @@ void Renderer::draw(MTKView *view, Camera camera, NSString *capture)
     [encoder setRenderPipelineState:pipeline];
     [encoder setDepthStencilState:depth];
     [encoder setVertexBuffer:mesh offset:0 atIndex:0];
+    Placement identity{{},matrix_identity_float3x3};
+    [encoder setVertexBytes:&identity length:sizeof(identity) atIndex:2];
     [encoder setVertexBytes:basis length:sizeof(basis) atIndex:1];
     [encoder setFragmentBuffer:light offset:0 atIndex:0];
     simd_float2 environment{camera.underwater ? 1.f : 0.f, capture ? 0.f : float(fmod(CACurrentMediaTime(),4096.))};
@@ -90,6 +103,18 @@ void Renderer::draw(MTKView *view, Camera camera, NSString *capture)
     {
         [encoder setFragmentTexture:textures[batch.texture] atIndex:0];
         [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:batch.start vertexCount:batch.length];
+    }
+    if (!propBatches.empty())
+    {
+        [encoder setVertexBuffer:props offset:0 atIndex:0];
+        for (auto batch : propBatches)
+        {
+            [encoder setVertexBuffer:placements offset:batch.first*sizeof(Placement) atIndex:2];
+            [encoder setFragmentTexture:textures[batch.texture] atIndex:0];
+            [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:batch.length
+                                 indexType:MTLIndexTypeUInt32 indexBuffer:indices
+                         indexBufferOffset:batch.index*sizeof(uint32_t) instanceCount:batch.count];
+        }
     }
     [encoder endEncoding];
     id<MTLBuffer> pixels = nil;

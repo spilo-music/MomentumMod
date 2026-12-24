@@ -13,5 +13,7 @@
 @property BOOL editing;
 - (NSString *)componentAt:(NSPoint)point;
 - (void)move:(NSString *)key to:(NSPoint)point;
+@property double replayFraction;
+- (void)cycleLayout;
 - (void)resetLayout;
 @end

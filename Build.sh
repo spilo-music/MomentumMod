@@ -13,6 +13,7 @@ App="$Work/Momentum.app"
 mkdir -p "$App/Contents/MacOS" "$App/Contents/Resources" "$Output"
 cp Source/Platform/Info.plist "$App/Contents/"
 cp Source/Graphics/World.metal "$App/Contents/Resources/"
+cp Notices/Panorama.md "$App/Contents/Resources/"
 cp "$Map" "$App/Contents/Resources/TriggerTests.bsp"
 Maps=("$App/Contents/Resources/TriggerTests.bsp")
 for Name in CubemapTest ShaderTest; do

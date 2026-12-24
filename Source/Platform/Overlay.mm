@@ -17,8 +17,27 @@
 - (void)move:(NSString *)key to:(NSPoint)point
 {
     auto p = [self convertPoint:point fromView:nil];
+    if (fabs(p.x-self.bounds.size.width/2)<7) p.x=self.bounds.size.width/2;
+    if (fabs(p.y-self.bounds.size.height/2)<7) p.y=self.bounds.size.height/2;
     [NSUserDefaults.standardUserDefaults setObject:@[@(p.x/self.bounds.size.width),@(p.y/self.bounds.size.height)]
                                            forKey:[@"Position." stringByAppendingString:key]];
+    self.needsDisplay = YES;
+}
+
+- (void)cycleLayout
+{
+    auto defaults = NSUserDefaults.standardUserDefaults;
+    NSInteger index = [defaults integerForKey:@"Layout"];
+    NSArray *keys = @[@"HudSize",@"HudSpeed",@"HudTimer",@"HudDot",@"HudKeys",@"Color",@"Font",
+                      @"Position.Speed",@"Position.Timer",@"Position.Dot",@"Position.Keys"];
+    NSMutableDictionary *snapshot = [NSMutableDictionary dictionary];
+    for (NSString *key in keys) snapshot[key] = [defaults objectForKey:key];
+    [defaults setObject:snapshot forKey:[NSString stringWithFormat:@"Layout.%ld",long(index)]];
+    index = (index+1)%3;
+    NSDictionary *next = [defaults dictionaryForKey:[NSString stringWithFormat:@"Layout.%ld",long(index)]];
+    [self resetLayout];
+    for (NSString *key in keys) if (next[key]) [defaults setObject:next[key] forKey:key];
+    [defaults setInteger:index forKey:@"Layout"];
     self.needsDisplay = YES;
 }
 
@@ -40,7 +59,7 @@
     CGFloat scale = [prefs doubleForKey:@"HudSize"]*.01*MIN(1.,width/900.);
     auto dark = [NSColor colorWithWhite:.035 alpha:.74];
     auto white = NSColor.whiteColor;
-    NSArray *colors = @[[NSColor colorWithSRGBRed:.32 green:.96 blue:.83 alpha:1],white,
+    NSArray *colors = @[[NSColor colorWithSRGBRed:.44 green:.94 blue:1 alpha:1],white,
                         NSColor.systemOrangeColor,NSColor.systemCyanColor];
     NSColor *accent = colors[[prefs integerForKey:@"Color"]%4];
     regions = [NSMutableDictionary dictionary];
@@ -72,6 +91,19 @@
         [text drawAtPoint:NSMakePoint(p.x+1,p.y-2) withAttributes:@{NSFontAttributeName:font,NSForegroundColorAttributeName:dark}];
         [text drawAtPoint:p withAttributes:attrs];
     };
+    if (self.editing)
+    {
+        [[NSColor colorWithRed:1 green:.68 blue:.06 alpha:.7] setFill];
+        NSRectFill(NSMakeRect(width/2,0,1,height));
+        NSRectFill(NSMakeRect(0,height/2,width,1));
+    }
+    if (!self.crosshair && self.replayFraction>=0)
+    {
+        [dark setFill];
+        NSRectFill(NSMakeRect(width*.12,38,width*.76,5));
+        [accent setFill];
+        NSRectFill(NSMakeRect(width*.12,38,width*.76*self.replayFraction,5));
+    }
     if ([prefs boolForKey:@"HudTimer"])
     {
         auto r = box(@"Timer",width/2,height-52*scale,460,68);

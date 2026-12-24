@@ -30,7 +30,7 @@ int main(int argc, char **argv)
         dashboard.maps = @[@"TriggerTests",@"CubemapTest",@"ShaderTest"];
         dashboard.current = dashboard.map = dashboard.maps.firstObject;
         dashboard.profile = @"Bhop";
-        dashboard.result = @{@"Time":@42.5,@"Splits":@[@12,@14,@16.5],@"Best":@44.75};
+        dashboard.result = @{@"Time":@42.5,@"Splits":@[@12,@14,@16.5],@"Best":@44.75,@"Previous":@[@13,@13.5,@18.25]};
         __block NSString *action;
         dashboard.command = ^(NSString *key){ action=key; };
         NSString *folder = argc>1 ? @(argv[1]) : nil;
@@ -40,24 +40,56 @@ int main(int argc, char **argv)
               modifierFlags:0 timestamp:0 windowNumber:window.windowNumber context:nil eventNumber:1 clickCount:1 pressure:1];
             [dashboard mouseDown:event];
         };
-        for (NSString *page in @[@"Home",@"Maps",@"Loading",@"Settings",@"Board",@"Finish",@"Customize",@"Lobby",@"Pause"])
+        for (NSString *page in @[@"Home",@"Maps",@"Loading",@"Settings",@"Board",@"Finish",@"Customize",@"Lobby",@"Pause",@"Learn",@"Profile",@"Gallery",@"QuitPrompt"])
         {
             dashboard.playing = [page isEqual:@"Pause"];
             [dashboard show:page];
             Snapshot(dashboard,folder,page);
+            if ([page isEqual:@"Learn"])
+            {
+                click(1044,325);
+                assert([action isEqual:@"Lesson2"]);
+            }
+            if ([page isEqual:@"Finish"])
+            {
+                click(971,310);
+                Snapshot(dashboard,folder,@"Details");
+            }
+            if ([page isEqual:@"Settings"])
+            {
+                click(180,293);
+                Snapshot(dashboard,folder,@"Video");
+                click(180,346);
+                Snapshot(dashboard,nil,@"Interface");
+                click(475,248);
+                assert([dashboard.page isEqual:@"Customize"]);
+                Snapshot(dashboard,nil,@"Customize");
+                click(105,60);
+                assert([dashboard.page isEqual:@"Settings"]);
+            }
             if ([page isEqual:@"Home"])
             {
-                click(123,303);
+                click(252,25);
                 assert([action isEqual:@"Maps"]);
+                click(1260,92);
+                assert([dashboard.page isEqual:@"Lobby"]);
+                Snapshot(dashboard,nil,@"Lobby");
+                click(717,84);
+                assert([dashboard.page isEqual:@"Home"]);
             }
             if ([page isEqual:@"Maps"])
             {
-                click(195,472);
+                click(195,510);
                 assert([dashboard.map isEqual:@"ShaderTest"]);
-                click(716,350);
+                click(470,110);
                 assert([dashboard.profile isEqual:@"Surf"]);
-                click(1062,611);
+                click(1062,634);
                 assert([action isEqual:@"Start"]);
+                click(1137,253);
+                assert([dashboard.page isEqual:@"Gallery"]);
+                Snapshot(dashboard,nil,@"Gallery");
+                click(1010,570);
+                assert([dashboard.page isEqual:@"Maps"]);
             }
         }
         [dashboard show:nil];

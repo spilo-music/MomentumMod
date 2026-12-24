@@ -119,9 +119,15 @@
 
 - (void)startMap:(NSString *)name
 {
+    [self startMap:name lesson:0];
+}
+
+- (void)startMap:(NSString *)name lesson:(int)lesson
+{
     if ([menuView.page isEqual:@"Loading"]) return;
     [self setFlight:NO];
     menuView.map = name;
+    menuView.uploading = NO;
     [menuView show:@"Loading"];
     NSString *path = [NSBundle.mainBundle pathForResource:name ofType:@"bsp"];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
@@ -132,8 +138,19 @@
             dispatch_async(dispatch_get_main_queue(),^{
                 try
                 {
+                    self->menuView.uploading = YES;
+                    [self->menuView display];
                     [self install:name world:*world];
                     self->mode = [self->menuView.profile isEqual:@"Surf"] ? Mode::Surf : Mode::Bhop;
+                    if (lesson)
+                    {
+                        self->practice = lesson;
+                        [self resetPlayer];
+                    }
+                    auto prefs = NSUserDefaults.standardUserDefaults;
+                    NSString *key = [@"Count." stringByAppendingString:name];
+                    [prefs setInteger:[prefs integerForKey:key]+1 forKey:key];
+                    [prefs setDouble:NSDate.date.timeIntervalSince1970 forKey:[@"Played." stringByAppendingString:name]];
                     [self resume];
                 }
                 catch (const std::exception &error)
@@ -164,6 +181,12 @@
 
 - (void)command:(NSString *)key
 {
+    if ([key hasPrefix:@"Lesson"])
+    {
+        int lesson = [key substringFromIndex:6].intValue;
+        menuView.profile = lesson==2 ? @"Surf" : @"Bhop";
+        return [self startMap:@"TriggerTests" lesson:lesson];
+    }
     if ([key isEqual:@"Apply"]) [self applySettings];
     else if ([key isEqual:@"Fullscreen"]) [self.window toggleFullScreen:nil];
     else if ([key isEqual:@"Maps"]) [self openPage:@"Maps"];
@@ -192,18 +215,22 @@
     auto prefs = NSUserDefaults.standardUserDefaults;
     double best = [prefs doubleForKey:self.bestKey];
     [splits addObject:@(session.elapsed-splitTime)];
+    NSString *key = [NSString stringWithFormat:@"Runs.%@.%d.%d",level,int(mode),session.track];
+    NSMutableArray *runs = [[prefs arrayForKey:key] mutableCopy] ?: [NSMutableArray array];
+    NSDictionary *first = runs.firstObject;
+    NSArray *previous = best>0 && [first[@"Time"] doubleValue]==best ? first[@"Splits"] : nil;
     NSDictionary *entry = @{@"Time":@(session.elapsed),@"Best":@(best),@"Practice":@(assisted),@"Splits":[splits copy]};
     if (!assisted)
     {
         if (!best || session.elapsed < best) [prefs setDouble:session.elapsed forKey:self.bestKey];
-        NSString *key = [NSString stringWithFormat:@"Runs.%@.%d.%d",level,int(mode),session.track];
-        NSMutableArray *runs = [[prefs arrayForKey:key] mutableCopy] ?: [NSMutableArray array];
         [runs addObject:entry];
         [runs sortUsingDescriptors:@[[NSSortDescriptor sortDescriptorWithKey:@"Time" ascending:YES]]];
         if (runs.count>100) [runs removeLastObject];
         [prefs setObject:runs forKey:key];
     }
-    menuView.result = entry;
+    NSMutableDictionary *summary = [entry mutableCopy];
+    if (previous) summary[@"Previous"] = previous;
+    menuView.result = summary;
     [self openPage:@"Finish"];
 }
 
@@ -374,6 +401,7 @@
     }
     hud.level = [NSString stringWithFormat:@"%@   /   %@%@",level,profile,assisted ? @"  ·  Practice" : @""];
     hud.detail = state;
+    hud.replayFraction = replay.active && replay.duration()>0 ? replay.position()/replay.duration() : -1;
     hud.clockText = clock;
     hud.message = CACurrentMediaTime() < feedbackUntil ? feedback : message;
     hud.speed = lroundf(replay.active ? replay.current().speed : player.speed());

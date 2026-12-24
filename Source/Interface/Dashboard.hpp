@@ -13,6 +13,7 @@
 @property(copy) NSDictionary *result;
 @property(copy) void (^command)(NSString *);
 @property BOOL playing;
+@property BOOL uploading;
 @property NSInteger track;
 - (void)show:(NSString *)page;
 - (void)handle:(NSEvent *)event;

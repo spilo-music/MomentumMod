@@ -17,12 +17,18 @@ cp "$Map" "$App/Contents/Resources/TriggerTests.bsp"
 Flags=(-std=c++20 -O2 -arch x86_64 -arch arm64)
 clang++ "${Flags[@]}" -c Source/World/Bsp.cpp -o "$Work/Bsp.o" &
 Loader=$!
+clang++ "${Flags[@]}" -c Source/Physics/Collision.cpp -o "$Work/Collision.o" &
+Collision=$!
+clang++ "${Flags[@]}" -c Source/Physics/Movement.cpp -o "$Work/Movement.o" &
+Movement=$!
 clang++ "${Flags[@]}" -fobjc-arc -c Source/Graphics/Renderer.mm -o "$Work/Renderer.o" &
 Graphics=$!
 clang++ "${Flags[@]}" -fobjc-arc -c Source/Platform/Application.mm -o "$Work/Application.o"
 wait "$Loader"
+wait "$Collision"
+wait "$Movement"
 wait "$Graphics"
-clang++ -std=c++20 Tests/WorldTest.cpp "$Work/Bsp.o" -o "$Work/WorldTest"
+clang++ -std=c++20 Tests/WorldTest.cpp "$Work/Bsp.o" "$Work/Collision.o" "$Work/Movement.o" -o "$Work/WorldTest"
 "$Work/WorldTest" "$Map"
 clang++ "${Flags[@]}" "$Work"/*.o -framework Cocoa -framework Metal -framework MetalKit -framework QuartzCore -framework CoreGraphics -o "$App/Contents/MacOS/Momentum"
 codesign --force --sign - "$App"

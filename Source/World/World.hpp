@@ -1,9 +1,9 @@
 #pragma once
-#include <simd/simd.h>
+#include "../Physics/Collision.hpp"
 #include <vector>
 #include <cstdint>
 
-using Vec = simd_float3;
+
 
 struct Vertex
 {
@@ -22,6 +22,7 @@ struct Destination
 
 struct World
 {
+    Collision collision;
     Destination spawn{};
     std::vector<Destination> destinations;
     std::vector<Vertex> vertices;

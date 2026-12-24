@@ -149,6 +149,7 @@ void AddFace(World &world, const Map &map, int face, Vec origin)
                 mesh.push_back(vertex(corners[corner], corners[corner]));
         return;
     }
+    size_t initial = mesh.size();
     Vec start = map[26].point(displacement, 176);
     int base = map[26].read<int>(displacement, 176, 12);
     int power = map[26].read<int>(displacement, 176, 20);
@@ -174,6 +175,56 @@ void AddFace(World &world, const Map &map, int face, Vec origin)
             if ((x+y)%2) mesh.insert(mesh.end(), {a,b,d,b,c,d});
             else mesh.insert(mesh.end(), {a,b,c,a,c,d});
         }
+    if (map[26].read<int>(displacement, 176, 32) & 1)
+        for (size_t i = initial; i < mesh.size(); i += 3)
+            world.collision.addTriangle(mesh[i].position, mesh[i+1].position, mesh[i+2].position);
+}
+
+void AddSolids(World &world, const Map &map, int model, Vec origin)
+{
+    std::vector<int> stack{map[14].read<int>(model, 48, 36)};
+    std::vector<bool> visited(map[5].size / 32);
+    std::vector<bool> used(map[18].size / 12);
+    while (!stack.empty())
+    {
+        int node = stack.back();
+        stack.pop_back();
+        if (node >= 0)
+        {
+            if (visited.at(node)) continue;
+            visited[node] = true;
+            for (int field : {4,8}) stack.push_back(map[5].read<int>(node,32,field));
+            continue;
+        }
+        size_t leaf = -1LL - node;
+        int first = map[10].read<uint16_t>(leaf,32,24);
+        int count = map[10].read<uint16_t>(leaf,32,26);
+        for (int j = 0; j < count; ++j)
+        {
+            int id = map[17].read<uint16_t>(first+j);
+            if (used.at(id)) continue;
+            used[id] = true;
+            if (!(map[18].read<int>(id,12,8) & 0x0201400b)) continue;
+            int side = map[18].read<int>(id,12);
+            int sides = map[18].read<int>(id,12,4);
+            if (side < 0 || sides < 6 || int64_t(side)+sides > int64_t(map[19].size/8))
+                throw std::runtime_error("Invalid brush");
+            Solid solid{};
+            for (int k = 0; k < sides; ++k)
+            {
+                int plane = map[19].read<uint16_t>(side+k,8);
+                Vec n = map[1].point(plane,20);
+                float distance = map[1].read<float>(plane,20,12) + simd_dot(n, origin);
+                solid.planes.push_back({n,distance});
+                if (k < 6)
+                {
+                    if (k%2) solid.maximum[k/2] = distance;
+                    else solid.minimum[k/2] = -distance;
+                }
+            }
+            world.collision.solids.push_back(std::move(solid));
+        }
+    }
 }
 
 void AddModel(World &world, const Map &map, int model, Vec origin)
@@ -198,6 +249,7 @@ World LoadWorld(const char *path)
         world.lighting.push_back(std::ldexp(value, int8_t(rgb[3])));
     }
     AddModel(world, map, 0, {});
+    AddSolids(world, map, 0, {});
     std::string entities = map[0].string(0);
     std::regex block("\\{[^{}]*\\}");
     bool found = false;
@@ -221,7 +273,13 @@ World LoadWorld(const char *path)
         {
             auto model = Property(entity, "model");
             if (model.starts_with("*"))
-                AddModel(world, map, std::stoi(model.substr(1)), ParseVector(Property(entity, "origin")));
+            {
+                int index = std::stoi(model.substr(1));
+                Vec origin = ParseVector(Property(entity, "origin"));
+                AddModel(world, map, index, origin);
+                if (Property(entity,"Solidity") != "1" && Property(entity,"StartDisabled") != "1")
+                    AddSolids(world, map, index, origin);
+            }
         }
     }
     if (!found || world.vertices.empty() || world.lighting.empty())

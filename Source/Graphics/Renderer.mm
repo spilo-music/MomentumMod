@@ -36,7 +36,33 @@ Renderer::Renderer(id<MTLDevice> device, const World &world)
     z.depthCompareFunction = MTLCompareFunctionLess;
     z.depthWriteEnabled = YES;
     depth = [device newDepthStencilStateWithDescriptor:z];
-    count = world.vertices.size();
+    auto count = world.vertices.size();
+    textures = [NSMutableArray array];
+    auto upload = [queue commandBuffer];
+    auto blit = [upload blitCommandEncoder];
+    auto addTexture = [&](const Texture &image)
+    {
+        auto descriptor = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+                             width:image.width height:image.height mipmapped:YES];
+        descriptor.usage = MTLTextureUsageShaderRead;
+        auto texture = [device newTextureWithDescriptor:descriptor];
+        if (!texture) throw std::runtime_error("Texture allocation failed");
+        [texture replaceRegion:MTLRegionMake2D(0,0,image.width,image.height) mipmapLevel:0
+                     withBytes:image.pixels.data() bytesPerRow:image.width*4];
+        if (texture.mipmapLevelCount > 1) [blit generateMipmapsForTexture:texture];
+        [textures addObject:texture];
+    };
+    addTexture({1,1,{255,255,255,255}});
+    for (auto &image : world.textures) addTexture(image);
+    [blit endEncoding];
+    [upload commit];
+    for (NSUInteger i = 0; i < count; i += 3)
+    {
+        NSUInteger texture = std::max(0,world.vertices[i].tile.w-2);
+        if (batches.empty() || batches.back().texture != texture)
+            batches.push_back({i,0,texture});
+        batches.back().length += 3;
+    }
     mesh = [device newBufferWithBytes:world.vertices.data() length:count*sizeof(Vertex) options:MTLResourceStorageModeShared];
     light = [device newBufferWithBytes:world.lighting.data() length:world.lighting.size()*sizeof(float) options:MTLResourceStorageModeShared];
     if (!queue || !depth || !mesh || !light) throw std::runtime_error("Metal allocation failed");
@@ -59,7 +85,11 @@ void Renderer::draw(MTKView *view, Camera camera, NSString *capture)
     [encoder setFragmentBuffer:light offset:0 atIndex:0];
     simd_float2 environment{camera.underwater ? 1.f : 0.f, capture ? 0.f : float(fmod(CACurrentMediaTime(),4096.))};
     [encoder setFragmentBytes:&environment length:sizeof(environment) atIndex:1];
-    [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:count];
+    for (auto batch : batches)
+    {
+        [encoder setFragmentTexture:textures[batch.texture] atIndex:0];
+        [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:batch.start vertexCount:batch.length];
+    }
     [encoder endEncoding];
     id<MTLBuffer> pixels = nil;
     auto width = drawable.texture.width, height = drawable.texture.height;

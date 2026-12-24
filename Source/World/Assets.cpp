@@ -1,0 +1,144 @@
+#include "World.hpp"
+#include <array>
+#include <filesystem>
+#include <fstream>
+#include <stdexcept>
+
+namespace
+{
+struct Reader
+{
+    std::ifstream file;
+
+    template<class T>
+    T read()
+    {
+        T value;
+        if (!file.read(reinterpret_cast<char *>(&value), sizeof(T)))
+            throw std::runtime_error("Incomplete asset pack");
+        return value;
+    }
+
+    int count(int maximum)
+    {
+        int n = read<int>();
+        if (n < 0 || n > maximum) throw std::runtime_error("Invalid asset count");
+        return n;
+    }
+};
+
+using Pixel = std::array<uint8_t, 4>;
+
+Pixel Color(int value)
+{
+    return {uint8_t((value >> 11)*255/31), uint8_t(((value >> 5)&63)*255/63),
+            uint8_t((value&31)*255/31), 255};
+}
+
+Texture Decode(Reader &input)
+{
+    int w = input.count(8192), h = input.count(8192), format = input.read<int>();
+    int stride = format == 15 ? 16 : 8;
+    int length = ((w+3)/4)*((h+3)/4)*stride;
+    if (!w || !h || (format != 13 && format != 15 && format != 20) || input.read<int>() != length)
+        throw std::runtime_error("Invalid packed texture");
+    std::vector<uint8_t> blocks(length);
+    if (!input.file.read(reinterpret_cast<char *>(blocks.data()), length))
+        throw std::runtime_error("Missing texture data");
+    Texture result{w,h,std::vector<uint8_t>(4*w*h)};
+    auto block = blocks.data();
+    for (int y = 0; y < h; y += 4)
+    for (int x = 0; x < w; x += 4, block += stride)
+    {
+        auto rgb = block + stride - 8;
+        int a = rgb[0] + 256*rgb[1], b = rgb[2] + 256*rgb[3];
+        Pixel palette[4]{Color(a),Color(b)};
+        for (int i = 0; i < 3; ++i)
+        {
+            int u = palette[0][i], v = palette[1][i];
+            palette[2][i] = a <= b && stride == 8 ? (u+v)/2 : (2*u+v)/3;
+            palette[3][i] = a <= b && stride == 8 ? 0 : (u+2*v)/3;
+        }
+        palette[2][3] = 255;
+        palette[3][3] = format == 20 && a <= b ? 0 : 255;
+        uint8_t alpha[8]{block[0],block[1]};
+        uint64_t bits = 0;
+        if (stride == 16)
+        {
+            int n = alpha[0] > alpha[1] ? 7 : 5;
+            alpha[7] = 255;
+            for (int i = 1; i < n; ++i)
+                alpha[i+1] = ((n-i)*alpha[0]+i*alpha[1])/n;
+            for (int i = 7; i >= 2; --i) bits = bits*256 + block[i];
+        }
+        for (int j = 0; j < 4 && y+j < h; ++j)
+        for (int i = 0; i < 4 && x+i < w; ++i)
+        {
+            auto pixel = palette[(rgb[4+j] >> (2*i)) & 3];
+            if (stride == 16) pixel[3] = alpha[(bits >> (3*(4*j+i))) & 7];
+            std::copy(pixel.begin(),pixel.end(),result.pixels.begin()+4*((y+j)*w+x+i));
+        }
+    }
+    return result;
+}
+
+struct Transform
+{
+    Vec origin;
+    simd_float3x3 rotation;
+
+    explicit Transform(Reader &input)
+    {
+        auto v = input.read<std::array<float,6>>();
+        origin = {v[0],v[1],v[2]};
+        float scale = M_PI/180;
+        auto yaw = simd_quaternion(v[4]*scale,Vec{0,0,1});
+        auto pitch = simd_quaternion(v[3]*scale,Vec{0,1,0});
+        auto roll = simd_quaternion(v[5]*scale,Vec{1,0,0});
+        rotation = simd_matrix3x3(simd_mul(simd_mul(yaw,pitch),roll));
+    }
+};
+
+void Model(World &world, Reader &input)
+{
+    int count = input.count(65536), parts = input.count(4096);
+    std::vector<Transform> instances;
+    for (int i = 0; i < count; ++i) instances.emplace_back(input);
+    world.props += count;
+    for (int part = 0; part < parts; ++part)
+    {
+        int texture = input.count(world.textures.size()+2);
+        int size = input.count(1000000), length = input.count(6000000);
+        if (length%3 || size_t(length)*count + world.vertices.size() > 8000000)
+            throw std::runtime_error("Invalid prop geometry");
+        std::vector<std::array<float,8>> source(size);
+        for (auto &v : source) v = input.read<std::array<float,8>>();
+        std::vector<int> indices(length);
+        for (auto &index : indices) index = input.count(size-1);
+        std::vector<Vertex> vertices(size);
+        for (auto &instance : instances)
+        {
+            for (int i = 0; i < size; ++i)
+            {
+                auto v = source[i];
+                auto p = instance.origin + simd_mul(instance.rotation,Vec{v[0],v[1],v[2]});
+                auto normal = simd_mul(instance.rotation,Vec{v[3],v[4],v[5]});
+                float shade = .64f + .5f*std::max(0.f,simd_dot(normal,Vec{.36f,-.48f,.8f}));
+                vertices[i] = {p,{shade,shade,shade},{},{v[6],v[7]},{-1,0,0,texture}};
+            }
+            for (int index : indices) world.vertices.push_back(vertices[index]);
+        }
+    }
+}
+}
+
+void LoadAssets(World &world, const char *path)
+{
+    Reader input{std::ifstream(std::filesystem::path(path).replace_extension(".pack"),std::ios::binary)};
+    if (!input.file) return;
+    if (input.read<uint32_t>() != 0x31504d4d) throw std::runtime_error("Invalid asset pack");
+    int materials = input.count(65536), textures = input.count(4096), models = input.count(65536);
+    for (int i = 0; i < materials; ++i) world.materials.push_back(input.count(textures+2));
+    for (int i = 0; i < textures; ++i) world.textures.push_back(Decode(input));
+    for (int i = 0; i < models; ++i) Model(world,input);
+}

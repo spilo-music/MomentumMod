@@ -140,6 +140,14 @@ void AddFace(World &world, const Map &map, int face, Vec origin)
     bool water = name.find("WATER") != std::string::npos;
     bool ladder = name.find("LADDER") != std::string::npos;
     Vec color = Palette(name, map[2].point(material, 32));
+    int kind = water ? 1 : ladder ? 2 : world.surface(material);
+    simd_float2 scale{1,1};
+    if (kind >= 3)
+    {
+        color = {1,1,1};
+        scale = {float(std::max(1,map[2].read<int>(material,32,16))),
+                 float(std::max(1,map[2].read<int>(material,32,20)))};
+    }
     int offset = faces.read<int>(face, 56, 20);
     auto minimum = faces.read<simd_int2>(face, 56, 28);
     auto size = faces.read<simd_int2>(face, 56, 36);
@@ -158,7 +166,7 @@ void AddFace(World &world, const Map &map, int face, Vec origin)
                     simd_dot(point, info.read<simd_float4>(texture, 72, start + 16))};
         };
         auto light = uv(32) - simd_make_float2(float(minimum.x), float(minimum.y));
-        return Vertex{p + origin, color, light, uv(0), {offset < 0 ? -1 : offset / 4, size.x + 1, size.y + 1, water ? 1 : ladder ? 2 : 0}};
+        return Vertex{p + origin, color, light, uv(0)/scale, {offset < 0 ? -1 : offset / 4, size.x + 1, size.y + 1, kind}};
     };
     std::vector<Vec> corners;
     for (int i = 0; i < count; ++i)
@@ -204,6 +212,96 @@ void AddFace(World &world, const Map &map, int face, Vec origin)
     if (map[26].read<int>(displacement, 176, 32) & 1)
         for (size_t i = initial; i < mesh.size(); i += 3)
             world.collision.addTriangle(mesh[i].position, mesh[i+1].position, mesh[i+2].position);
+}
+
+void AddOverlays(World &world, const Map &map)
+{
+    auto records = map[45];
+    for (size_t i = 0; i < records.size/352; ++i)
+    {
+        int info = records.read<short>(i,352,4);
+        int kind = world.surface(map[6].read<int>(info,72,68));
+        if (kind < 3) continue;
+        auto range = records.read<simd_float4>(i,352,264);
+        auto point = [&](int offset) -> Vec
+        {
+            auto p = records.read<std::array<float,3>>(i,352,offset);
+            return {p[0],p[1],p[2]};
+        };
+        Vec origin = point(328), normal = point(340);
+        Vec u{point(280).z,point(292).z,point(304).z};
+        Vec v = simd_cross(normal,u) * (point(316).z == 1 ? -1.f : 1.f);
+        struct Corner
+        {
+            Vec position;
+            simd_float2 uv;
+        };
+        std::vector<Corner> quad;
+        for (int j = 0; j < 4; ++j)
+        {
+            Vec corner = point(280+12*j);
+            Vec pos = origin + corner.x*u + corner.y*v;
+            simd_float2 uv{j < 2 ? range.x : range.y, j == 1 || j == 2 ? range.w : range.z};
+            quad.push_back({pos,uv});
+        }
+        int count = records.read<uint16_t>(i,352,6) & 0x3fff;
+        if (count > 64) throw std::runtime_error("Invalid overlay face count");
+        auto faces = map[map.hdr ? 58 : 7];
+        for (int j = 0; j < count; ++j)
+        {
+            int face = records.read<int>(i,352,8+j*4);
+            int first = faces.read<int>(face,56,4);
+            int length = faces.read<short>(face,56,8);
+            if (length < 3) continue;
+            int plane = faces.read<uint16_t>(face,56);
+            Vec axis = map[1].point(plane,20);
+            float alignment = simd_dot(axis,normal);
+            if (std::abs(alignment) < .01f) continue;
+            if (alignment < 0) axis = -axis;
+            Vec center{};
+            std::vector<Vec> bounds;
+            for (int k = 0; k < length; ++k)
+            {
+                auto edge = int64_t(map[13].read<int>(int64_t(first)+k));
+                auto index = map[12].read<uint16_t>(std::abs(edge),4,edge < 0 ? 2 : 0);
+                bounds.push_back(map[3].point(index));
+                center += bounds.back();
+            }
+            center /= float(length);
+            auto polygon = quad;
+            for (auto &c : polygon)
+                c.position += normal * (simd_dot(center-c.position,axis)/std::abs(alignment));
+            for (int k = 0; k < length && polygon.size() >= 3; ++k)
+            {
+                Vec start = bounds[k];
+                Vec inward = simd_cross(axis,bounds[(k+1)%length]-start);
+                if (simd_dot(inward,center-start) < 0) inward = -inward;
+                std::vector<Corner> clipped;
+                auto previous = polygon.back();
+                for (auto current : polygon)
+                {
+                    float a = simd_dot(previous.position-start,inward);
+                    float b = simd_dot(current.position-start,inward);
+                    if ((a < 0) != (b < 0))
+                    {
+                        float t = a/(a-b);
+                        clipped.push_back({previous.position + (current.position-previous.position)*t,
+                                           previous.uv + (current.uv-previous.uv)*t});
+                    }
+                    if (b >= 0) clipped.push_back(current);
+                    previous = current;
+                }
+                polygon.swap(clipped);
+            }
+            for (int k = 2; k < int(polygon.size()); ++k)
+                for (int index : {0,k-1,k})
+                {
+                    auto c = polygon[index];
+                    world.vertices.push_back({c.position + .25f*axis,{1,1,1},{},c.uv,{-1,0,0,kind}});
+                }
+        }
+        ++world.overlays;
+    }
 }
 
 void AddSolids(Collision &collision, const Map &map, int model, Vec origin)
@@ -332,6 +430,7 @@ World LoadWorld(const char *path)
 {
     Map map(path);
     World world;
+    LoadAssets(world,path);
     auto light = map[map.hdr ? 53 : 8];
     for (size_t i = 0; i < light.size / 4; ++i)
     {
@@ -376,6 +475,7 @@ World LoadWorld(const char *path)
     }
     if (!found || world.vertices.empty() || world.lighting.empty())
         throw std::runtime_error("Expected a lit map with a player start");
+    AddOverlays(world,map);
     std::stable_partition(world.vertices.begin(),world.vertices.end(),[](const Vertex &v)
     {
         return v.tile.w != 1;

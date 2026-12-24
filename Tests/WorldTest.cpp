@@ -6,6 +6,43 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+
+void TestAssets(const World &level, const char *path)
+{
+    for (auto &texture : level.textures)
+        assert(texture.pixels.size() == size_t(texture.width)*texture.height*4);
+    for (size_t i = 0; i < level.vertices.size(); ++i)
+    {
+        auto &v = level.vertices[i];
+        assert(std::isfinite(simd_length(v.position)));
+        assert(std::isfinite(simd_length(v.surface)));
+        assert(v.tile.w >= 0 && v.tile.w <= int(level.textures.size())+2);
+        assert(v.tile.w == level.vertices[i-i%3].tile.w);
+    }
+    auto map = std::filesystem::path(path).stem();
+    if (map == "ShaderTest" && getenv("TestShaderAssets"))
+    {
+        assert(level.props == 74);
+        assert(level.textures.size() >= 25);
+        assert(level.vertices.size() > 100000);
+    }
+    if (map == "TriggerTests" && getenv("TestTriggerAssets"))
+    {
+        assert(level.overlays >= 56);
+        int doorVertices = 0;
+        for (auto &v : level.vertices)
+        {
+            if (v.tile.w < 3 || v.tile.x >= 0) continue;
+            auto p = v.position;
+            if (p.y < 868 || p.y > 980 || p.z < 1248 || p.z > 1376) continue;
+            if (std::abs(p.x + 727.75f) < .01f) ++doorVertices;
+            assert(std::abs(p.x + 703.75f) > .01f);
+        }
+        assert(doorVertices >= 6);
+        assert(!level.textures.empty());
+    }
+}
 
 Solid Box(Vec low, Vec high)
 {
@@ -102,6 +139,7 @@ int main(int argc, char **argv)
     for (int i = 2; i < argc; ++i)
     {
         auto level = LoadWorld(argv[i]);
+        TestAssets(level,argv[i]);
         Player p{level.spawn.position - Vec{0,0,64}};
         assert(!level.vertices.empty() && level.vertices.size()%3 == 0);
         assert(!level.lighting.empty() && !level.collision.solids.empty());
@@ -114,8 +152,7 @@ int main(int argc, char **argv)
     assert(world.spawn.yaw == 180);
     assert(world.destinations.size() == 17);
     assert(world.vertices.size() > 9000 && world.vertices.size() % 3 == 0);
-    for (auto v : world.vertices)
-        assert(std::isfinite(simd_length(v.position)));
+    TestAssets(world,argv[1]);
     TestPortals(world);
     TestRoutes(world);
     TestZones(world);

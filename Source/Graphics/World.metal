@@ -46,7 +46,8 @@ float Grid(float2 uv)
 }
 
 fragment float4 Shade(Output in [[stage_in]], const device float *lights [[buffer(0)]],
-                      constant float2 &environment [[buffer(1)]])
+                      constant float2 &environment [[buffer(1)]],
+                      texture2d<float> diffuse [[texture(0)]])
 {
     float value = .85;
     if (in.tile.x >= 0)
@@ -62,6 +63,13 @@ fragment float4 Shade(Output in [[stage_in]], const device float *lights [[buffe
         value = .32 + .95 * sqrt(brightness / (brightness + 65));
     }
     float3 color = in.color * value * (1 - .22 * Grid(in.surface / 128) - .08 * Grid(in.surface / 32));
+    if (in.tile.w >= 3)
+    {
+        constexpr sampler tiled(address::repeat, filter::linear, mip_filter::linear);
+        float4 texel = diffuse.sample(tiled, in.surface);
+        if (texel.a < .4) discard_fragment();
+        color = texel.rgb * in.color * value;
+    }
     color = mix(color, float3(.54,.69,.79), smoothstep(900., 13000., in.distance) * .68);
     float opacity = 1;
     if (in.tile.w == 2)

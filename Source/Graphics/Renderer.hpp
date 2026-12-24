@@ -17,7 +17,12 @@ class Renderer
     id<MTLRenderPipelineState> pipeline;
     id<MTLDepthStencilState> depth;
     id<MTLBuffer> mesh, light;
-    NSUInteger count;
+    struct Batch
+    {
+        NSUInteger start, length, texture;
+    };
+    NSMutableArray<id<MTLTexture>> *textures;
+    std::vector<Batch> batches;
 
 public:
     Renderer(id<MTLDevice> device, const World &world);

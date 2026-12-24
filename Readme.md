@@ -1,10 +1,10 @@
 # Momentum
 
-A native macOS movement prototype for the Momentum Mod TriggerTests map. The app builds for Intel and Apple Silicon and renders with Metal. It does not require the Source runtime, Wine or Rosetta.
+A native macOS movement prototype for the three supplied Momentum Mod test maps. The app builds for Intel and Apple Silicon and renders with Metal. It does not require the Source runtime, Wine or Rosetta.
 
 ## Build and launch
 
-Install the Xcode Command Line Tools and supply the original [TriggerTests map](https://github.com/momentum-mod/game/blob/0.8.7-public-eval/mp/game/momentum/maps/triggertests.bsp). The map stays local.
+Install Python 3 and the Xcode Command Line Tools and supply the original [TriggerTests map](https://github.com/momentum-mod/game/blob/0.8.7-public-eval/mp/game/momentum/maps/triggertests.bsp). Keep the original `maps`, `materials` and `models` directories together. The build packs available textures and meshes locally. See [Port status](PortStatus.md) for missing content.
 
 ```sh
 bash Build.sh /absolute/path/to/triggertests.bsp
@@ -12,6 +12,10 @@ open ~/Applications/Momentum.app
 ```
 
 With a sibling checkout named `game`, run `bash Build.sh` without arguments. The second optional argument sets the installation directory. The script runs the loader, collision, movement, traversal and trigger tests, creates a Universal Binary, signs the bundle locally and verifies both architectures.
+
+## Maps and practice
+
+Press M to select TriggerTests, CubemapTest or ShaderTest when installed. Press H to toggle the HUD. K saves a practice state for the current map, L restores it, and [ or ] cycles saved states. P plays back up to 90 seconds of movement. Space pauses playback and the arrow keys seek five seconds. Escape exits replay. The numbered practice shortcuts 1–5 apply to TriggerTests.
 
 ## Movement
 
@@ -57,11 +61,11 @@ The title shows track, stage and elapsed simulation time. Start zones arm the ti
 
 ## Scope
 
-The loader reads uncompressed VBSP 20 sections. Swept hull tests cover static solid brushes, player clips and displacement triangles. Brush entities stay at their initial transforms. The procedural grid substitutes for original textures. The trigger system handles the map’s player-facing movement rules, including name filters, speed changes, movement restrictions and slide flags. It uses the public 0.8.7 teleport mode defaults. Weapon templates track spawn and removal events only. There is no playable weapon system, Source scripting engine or dynamic prop simulation. Timing is local, with no leaderboard submission.
+The loader reads uncompressed VBSP 20 sections. Swept hull tests cover static solid brushes, player clips and displacement triangles. Brush entities stay at their initial transforms. The procedural grid marks surfaces without a resolved base texture. The trigger system handles the map’s player-facing movement rules, including name filters, speed changes, movement restrictions and slide flags. It uses the public 0.8.7 teleport mode defaults. Weapon templates track spawn and removal events only. There is no playable weapon system, Source scripting engine or dynamic prop simulation. Timing is local, with no leaderboard submission.
 
 ## Verify a frame
 
-Run from a logged-in Mac with a Metal device. The viewer writes one frame and exits. Use location 0 for spawn or 1 through 16 for the other viewpoints.
+Run from a logged-in Mac with a Metal device. The viewer writes one frame and exits. Set `MomentumMap=ShaderTest` to check props. On TriggerTests use location 0 for spawn or 1 through 16 for the other viewpoints.
 
 ```sh
 MomentumCapture=/tmp/Frame.png MomentumLocation=1 ~/Applications/Momentum.app/Contents/MacOS/Momentum

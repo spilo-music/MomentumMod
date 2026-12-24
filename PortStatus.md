@@ -1,0 +1,25 @@
+# Native port status
+
+The reference is the supplied Momentum Mod checkout under `mp/game/momentum` and `mp/src`. The app runs a separate C++ simulation and Metal renderer. The repository contains code only. Build from the local content tree to include maps and art.
+
+## Playable features
+
+- Load the three test maps, fly freely, switch between bhop and surf, and practice water and ladder movement.
+- Use TriggerTests teleports, filters, movement modifiers and local timing. Save practice positions and replay recent movement.
+- Render BSP faces and displacements using available light samples, VMT base textures, DXT1 and DXT5 images, and planar overlays.
+- Render the first body variation and highest detail mesh from matching MDL, VVD and DX90 VTX files. The loader applies skin selections and placement transforms.
+
+## Content verification
+
+| Map | Local result | Limitations |
+| --- | --- | --- |
+| TriggerTests | 56 text overlays from the original atlas | Ten industrial number decals and several development materials are absent. Missing models include the wooden fence, hay target, pistol and grenade. |
+| ShaderTest | 20 BSP material entries and 25 unique texture files with 27 material variants including props. 72 static placements and two dynamic placements. | Props use their initial pose and approximate directional shading. |
+| CubemapTest | 11 BSP material entries resolve to three base textures | Six light fixtures depend on two absent models. Reflections remain unimplemented. |
+
+## Remaining work
+
+- Add prop collision, animation, entity visibility changes and moving brush simulation. Compare trigger event ordering and movement traces with the original runtime.
+- Support more material parameters, normal maps, reflections, baked prop lighting, transparent surfaces and skyboxes.
+- Implement remaining movement modes, weapons, projectiles, run zones, persistent ghosts and original replay interoperability.
+- Extend settings, input binding, map management and online services. Local best times stay on the Mac.

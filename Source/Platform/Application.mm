@@ -1,5 +1,6 @@
 #include "../Graphics/Renderer.hpp"
-#include "../Physics/Movement.hpp"
+#include "../Gameplay/Practice.hpp"
+#import "Overlay.hpp"
 #include <algorithm>
 #include <array>
 #include <memory>
@@ -12,6 +13,14 @@
 {
     std::unique_ptr<Renderer> renderer;
     Camera camera;
+    Overlay *hud;
+    NSArray<NSString *> *maps;
+    NSString *level, *feedback;
+    double feedbackUntil;
+    Replay replay;
+    BOOL assisted;
+    NSMutableArray<NSString *> *points;
+    NSInteger selected;
     Collision collision;
     Logic logic;
     Session session;
@@ -28,25 +37,164 @@
     NSString *capture;
 }
 
-- (void)prepare
+- (NSString *)pointKey
 {
-    auto path = [NSBundle.mainBundle pathForResource:@"TriggerTests" ofType:@"bsp"];
-    if (!path) throw std::runtime_error("TriggerTests.bsp missing");
+    return [@"LocationsV1." stringByAppendingString:level];
+}
+
+- (NSString *)bestKey
+{
+    return [NSString stringWithFormat:@"Best.%@.%d.%d",level,int(mode),session.track];
+}
+
+- (void)notify:(NSString *)message
+{
+    feedback = message;
+    feedbackUntil = CACurrentMediaTime()+2;
+}
+
+- (void)loadLevel:(NSString *)name
+{
+    auto path = [NSBundle.mainBundle pathForResource:name ofType:@"bsp"];
+    if (!path) throw std::runtime_error("Map missing");
     auto world = LoadWorld(path.fileSystemRepresentation);
-    renderer = std::make_unique<Renderer>(self.device, world);
+    auto next = std::make_unique<Renderer>(self.device, world);
+    std::vector<Camera> starts;
     auto addLocation = [&](Destination point)
     {
-        locations.push_back({point.position, point.yaw * float(M_PI / 180), 0});
+        starts.push_back({point.position,point.yaw * float(M_PI / 180),0});
     };
     addLocation(world.spawn);
     for (auto point : world.destinations)
-        if (simd_distance(point.position, world.spawn.position) > 32) addLocation(point);
+        if (simd_distance(point.position,world.spawn.position) > 32) addLocation(point);
+    level = name;
+    locations = std::move(starts);
+    renderer = std::move(next);
     collision = std::move(world.collision);
     logic = std::move(world.logic);
+    location = 0;
+    practice = 0;
+    last = feedbackUntil = 0;
+    points = [[NSUserDefaults.standardUserDefaults stringArrayForKey:self.pointKey] mutableCopy] ?: [NSMutableArray array];
+    selected = NSInteger(points.count)-1;
+    keys.fill(false);
+    [self resetPlayer];
+}
+
+- (void)chooseMap:(NSMenuItem *)item
+{
+    try
+    {
+        [self loadLevel:item.title];
+    }
+    catch (const std::exception &error)
+    {
+        [self notify:@(error.what())];
+    }
+}
+
+- (void)selectPoint:(NSInteger)index
+{
+    if (!points.count) return [self notify:@"Save a location first with K"];
+    selected = (index+NSInteger(points.count)) % NSInteger(points.count);
+    PracticePoint point;
+    if (!point.decode(points[selected].UTF8String,collision,logic))
+        return [self notify:@"Location unavailable on this map"];
+    session = Session{};
+    session.track = point.track;
+    session.stage = point.stage;
+    session.progress = point.progress;
+    session.name = point.name;
+    session.elapsed = point.elapsed;
+    session.running = point.running;
+    mode = point.mode;
+    player = point.player;
+    camera = {player.eye(),point.yaw,point.pitch};
+    replay = Replay{};
+    assisted = YES;
+    accumulator = 0;
+    waiting = flying = jumpPressed = false;
+    [self notify:[NSString stringWithFormat:@"Practice   ·   Location %ld of %lu",selected+1,points.count]];
+}
+
+- (void)savePoint
+{
+    if (waiting || flying || replay.active || collision.sweep(player.feet,Vec{},player.height()).inside)
+        return [self notify:@"Return to normal movement before saving"];
+    PracticePoint point{player,camera.yaw,camera.pitch,mode,session.track,session.stage,
+                        session.progress,session.elapsed,session.running,session.name};
+    [points addObject:[NSString stringWithUTF8String:point.encode().c_str()]];
+    selected = NSInteger(points.count)-1;
+    [NSUserDefaults.standardUserDefaults setObject:points forKey:self.pointKey];
+    [self notify:[NSString stringWithFormat:@"Saved location %ld   ·   L to return",selected+1]];
+}
+
+- (void)practiceAction:(NSMenuItem *)sender
+{
+    switch (sender.tag)
+    {
+        case 0: [self savePoint]; break;
+        case 1: [self selectPoint:selected]; break;
+        case 2: [self selectPoint:selected-1]; break;
+        case 3: [self selectPoint:selected+1]; break;
+        case 4: [self selectPoint:0]; break;
+        case 5: [self selectPoint:NSInteger(points.count)-1]; break;
+        case 6:
+        case 7:
+        {
+            if (!points.count) return [self notify:@"No saved locations"];
+            [self setFlight:NO];
+            auto alert = [NSAlert new];
+            alert.messageText = sender.tag == 6 ? @"Remove the selected location?" : @"Remove all saved locations for this map?";
+            [alert addButtonWithTitle:@"Cancel"];
+            [alert addButtonWithTitle:@"Remove"];
+            if ([alert runModal] != NSAlertSecondButtonReturn) return;
+            if (sender.tag == 6) [points removeObjectAtIndex:selected];
+            else [points removeAllObjects];
+            selected = std::min(selected,NSInteger(points.count)-1);
+            [NSUserDefaults.standardUserDefaults setObject:points forKey:self.pointKey];
+            [self notify:@"Locations updated"];
+            break;
+        }
+    }
+}
+
+- (void)prepare
+{
+    capture = NSProcessInfo.processInfo.environment[@"MomentumCapture"];
+    auto available = [NSMutableArray array];
+    auto mapMenu = [NSMenu new];
+    auto mapItem = [NSApp.mainMenu addItemWithTitle:@"Maps" action:nil keyEquivalent:@""];
+    mapMenu.title = @"Maps";
+    mapItem.submenu = mapMenu;
+    for (NSString *name in @[@"TriggerTests",@"CubemapTest",@"ShaderTest"])
+    {
+        if (![NSBundle.mainBundle pathForResource:name ofType:@"bsp"]) continue;
+        [available addObject:name];
+        auto choice = [mapMenu addItemWithTitle:name action:@selector(chooseMap:) keyEquivalent:@""];
+        choice.target = self;
+    }
+    maps = available;
+    auto practiceMenu = [[NSMenu alloc] initWithTitle:@"Practice"];
+    auto practiceItem = [NSApp.mainMenu addItemWithTitle:@"Practice" action:nil keyEquivalent:@""];
+    practiceItem.submenu = practiceMenu;
+    NSInteger tag = 0;
+    for (NSString *label in @[@"Save Location   (K)",@"Load Location   (L)",@"Previous   ([)",@"Next   (])",
+                             @"First Location",@"Last Location",@"Remove Selected…",@"Remove All on Map…"])
+    {
+        auto action = [practiceMenu addItemWithTitle:label action:@selector(practiceAction:) keyEquivalent:@""];
+        action.target = self;
+        action.tag = tag++;
+    }
+    hud = [[Overlay alloc] initWithFrame:self.bounds];
+    hud.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    hud.wantsLayer = YES;
+    [self addSubview:hud];
+    NSString *initial = capture ? NSProcessInfo.processInfo.environment[@"MomentumMap"] : nil;
+    [self loadLevel:initial ?: @"TriggerTests"];
     self.depthStencilPixelFormat = MTLPixelFormatDepth32Float;
     self.clearColor = MTLClearColorMake(.54, .69, .79, 1);
     self.preferredFramesPerSecond = 120;
-    capture = NSProcessInfo.processInfo.environment[@"MomentumCapture"];
     if (capture)
     {
         auto index = NSProcessInfo.processInfo.environment[@"MomentumLocation"].integerValue;
@@ -85,16 +233,35 @@
         player.climbing() ? @"Ladder" : player.exitTime > 0 ? @"Water jump" :
         player.water == Immersion::Eyes ? @"Underwater" : player.water == Immersion::Waist ? @"Swimming" :
         player.water == Immersion::Feet ? @"Wading" : player.surfing ? @"On ramp" : player.grounded ? @"Ground" : @"Air";
-    NSString *hint = captured ? @"R   Retry     V   Fly     Esc   Release" : @"Click to look     1 Bhop   2 Surf   3 Water   4 / 5 Ladders";
     auto status = session.status();
-    if (!status.empty()) hint = [NSString stringWithUTF8String:status.c_str()];
-    self.window.title = [NSString stringWithFormat:@"Momentum   /   %@     ·     %.0f u/s     ·     %@     |     %@",
-                         profile, player.speed(), state, hint];
+    NSString *clock = session.running || session.armed || session.finished ? @(status.c_str()) : @"";
+    NSString *message = clock.length ? @"" : @(status.c_str());
+    double best = [NSUserDefaults.standardUserDefaults doubleForKey:self.bestKey];
+    if (best > 0 && clock.length) clock = [clock stringByAppendingFormat:@"   PB %.3f", best];
+    if (replay.active)
+    {
+        state = replay.paused ? @"Paused" : @"Replay";
+        clock = [NSString stringWithFormat:@"Replay    %.1f / %.1f s",replay.position(),replay.duration()];
+        message = @"Space   Pause     ← / →   Seek     P   Return";
+    }
+    hud.level = [NSString stringWithFormat:@"%@   /   %@%@",level,profile,assisted ? @"  ·  Practice" : @""];
+    hud.detail = state;
+    hud.clockText = clock;
+    hud.message = CACurrentMediaTime() < feedbackUntil ? feedback : message;
+    hud.speed = lroundf(replay.active ? replay.current().speed : player.speed());
+    hud.pressed = keys[0] | keys[13]<<1 | keys[1]<<2 | keys[2]<<3 | keys[8]<<4 | keys[49]<<5;
+    hud.crosshair = !replay.active;
+    hud.help = captured || replay.active ? @"" : @"Click to look     M   Maps     K / L   Save / Load     P   Replay     H   HUD     R   Retry";
+    hud.needsDisplay = YES;
+    NSString *title = [NSString stringWithFormat:@"Momentum   /   %@   ·   %@",level,profile];
+    if (![title isEqual:self.window.title]) self.window.title = title;
 }
 
 - (void)resetPlayer
 {
     session = Session{};
+    assisted = practice != 0 || location != 0;
+    replay = Replay{};
     flying = false;
     waiting = practice == 2;
     jumpPressed = false;
@@ -144,6 +311,8 @@
     }
     else player.velocity = Vec{};
     session = Session{};
+    assisted = YES;
+    replay = Replay{};
     flying = !flying;
     waiting = false;
     accumulator = 0;
@@ -157,7 +326,7 @@
 
 - (void)mouseMoved:(NSEvent *)event
 {
-    if (!captured) return;
+    if (!captured || replay.active) return;
     camera.yaw -= float(event.deltaX) * .0024f;
     camera.pitch = std::clamp(camera.pitch - float(event.deltaY) * .0024f, -1.565f, 1.565f);
 }
@@ -165,8 +334,38 @@
 - (void)keyDown:(NSEvent *)event
 {
     if (event.isARepeat) return;
+    if (event.keyCode == 46)
+    {
+        [self setFlight:NO];
+        auto list = [NSApp.mainMenu itemAtIndex:1].submenu;
+        [list popUpMenuPositioningItem:nil atLocation:NSMakePoint(20,self.bounds.size.height-65) inView:self];
+        return;
+    }
+    if (event.keyCode == 4) { hud.hidden = !hud.hidden; return; }
+    if (event.keyCode == 35)
+    {
+        keys.fill(false);
+        jumpPressed = false;
+        if (replay.active) replay.active = false;
+        else if (flying || !replay.begin()) [self notify:@"Move before starting a replay"];
+        return;
+    }
+    if (replay.active)
+    {
+        if (event.keyCode == 53) { replay.active = false; [self setFlight:NO]; }
+        if (event.keyCode == 49) replay.paused = !replay.paused;
+        if (event.keyCode == 123 || event.keyCode == 124) replay.seek(event.keyCode == 123 ? -5 : 5);
+        return;
+    }
+    if ((event.keyCode == 18 || event.keyCode == 19 || event.keyCode == 20 ||
+         event.keyCode == 21 || event.keyCode == 23) && ![level isEqual:@"TriggerTests"])
+        return [self notify:@"Practice shortcuts 1–5 are on TriggerTests"];
     switch (event.keyCode)
     {
+        case 40: [self savePoint]; return;
+        case 37: [self selectPoint:selected]; return;
+        case 33: [self selectPoint:selected-1]; return;
+        case 30: [self selectPoint:selected+1]; return;
         case 53: [self setFlight:NO]; return;
         case 9: [self toggleFlight]; return;
         case 15: [self resetPlayer]; return;
@@ -188,6 +387,7 @@
             [self resetPlayer];
             return;
         case 11:
+            if (session.running) assisted = YES;
             mode = mode == Mode::Bhop ? Mode::Surf : Mode::Bhop;
             accumulator = 0;
             [self updateTitle];
@@ -219,7 +419,11 @@
     float forward = float(keys[13] - keys[1]);
     float side = float(keys[2] - keys[0]);
     bool shift = NSEvent.modifierFlags & NSEventModifierFlagShift;
-    if (flying)
+    if (replay.active)
+    {
+        if (!replay.paused && self.window.isKeyWindow) replay.seek(delta);
+    }
+    else if (flying)
     {
         Vec direction = camera.forward() * forward + camera.right() * side
                       + Vec{0,0,float((keys[14] || keys[49]) - keys[12])};
@@ -239,7 +443,18 @@
         {
             Vec heading{cosf(camera.yaw),sinf(camera.yaw),0};
             Controls input{heading * forward + camera.right() * side, keys[49] || jumpPressed, keys[8], shift};
+            bool wasFinished = session.finished;
             session.tick(logic,collision,player,mode,input,camera.yaw,camera.pitch);
+            replay.record(player,camera.yaw,camera.pitch,step);
+            if (!assisted && session.finished && !wasFinished && session.elapsed > 0)
+            {
+                double best = [NSUserDefaults.standardUserDefaults doubleForKey:self.bestKey];
+                if (!best || session.elapsed < best)
+                {
+                    [NSUserDefaults.standardUserDefaults setDouble:session.elapsed forKey:self.bestKey];
+                    [self notify:@"New personal best"];
+                }
+            }
             jumpPressed = false;
             accumulator -= step;
         }
@@ -249,10 +464,16 @@
     if (now >= nextTitle)
     {
         [self updateTitle];
-        nextTitle = now + .1;
+        nextTitle = now + 1./30;
     }
-    camera.underwater = collision.submerged(camera.position);
-    renderer->draw(self, camera, capture);
+    Camera view = camera;
+    if (replay.active)
+    {
+        const auto &frame = replay.current();
+        view = {frame.eye,frame.yaw,frame.pitch};
+    }
+    view.underwater = collision.submerged(view.position);
+    renderer->draw(self, view, capture);
 }
 @end
 

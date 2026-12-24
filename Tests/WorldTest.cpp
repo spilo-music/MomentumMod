@@ -1,3 +1,4 @@
+#include "PracticeTest.hpp"
 #include "TraversalTest.hpp"
 #include "TriggerTest.hpp"
 #include "../Source/World/World.hpp"
@@ -120,6 +121,7 @@ int main(int argc, char **argv)
     TestZones(world);
     TestZoneMovement(world);
     TestTraversal(world);
+    TestPractice(world);
     TestSteps();
     TestCollision(world.collision);
     TestBhop(world.collision);

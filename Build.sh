@@ -35,6 +35,8 @@ clang++ "${Flags[@]}" -c Source/Gameplay/Triggers.cpp -o "$Work/Triggers.o" &
 Triggers=$!
 clang++ "${Flags[@]}" -fobjc-arc -c Source/Graphics/Renderer.mm -o "$Work/Renderer.o" &
 Graphics=$!
+clang++ "${Flags[@]}" -fobjc-arc -c Source/Platform/Overlay.mm -o "$Work/Overlay.o" &
+Overlay=$!
 clang++ "${Flags[@]}" -fobjc-arc -c Source/Platform/Application.mm -o "$Work/Application.o"
 wait "$Loader"
 wait "$Collision"
@@ -42,6 +44,7 @@ wait "$Movement"
 wait "$Traversal"
 wait "$Triggers"
 wait "$Graphics"
+wait "$Overlay"
 clang++ -std=c++20 Tests/WorldTest.cpp "$Work/Bsp.o" "$Work/Collision.o" "$Work/Movement.o" "$Work/Traversal.o" "$Work/Triggers.o" -o "$Work/WorldTest"
 "$Work/WorldTest" "${Maps[@]}"
 clang++ "${Flags[@]}" "$Work"/*.o -framework Cocoa -framework Metal -framework MetalKit -framework QuartzCore -framework CoreGraphics -o "$App/Contents/MacOS/Momentum"

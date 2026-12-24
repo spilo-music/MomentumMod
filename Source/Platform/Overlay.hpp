@@ -1,0 +1,13 @@
+#pragma once
+#import <Cocoa/Cocoa.h>
+
+@interface Overlay : NSView
+@property(copy) NSString *level;
+@property(copy) NSString *message;
+@property(copy) NSString *clockText;
+@property(copy) NSString *detail;
+@property(copy) NSString *help;
+@property NSInteger speed;
+@property NSUInteger pressed;
+@property BOOL crosshair;
+@end

@@ -11,7 +11,7 @@ The reference is the supplied Momentum Mod checkout under `mp/game/momentum` and
 
 ## Native interface
 
-- The [Panorama importer](Panorama.md) reads selected XML and SCSS values. AppKit draws the menus and editable HUD over the Metal view. The home screen uses a custom illustrated runner and a moving map preview. The profile and update text are local.
+- The [Panorama runtime](Panorama.md) consumes four XML panel trees and runs the transpiled loading screen handler through JavaScriptCore. AppKit draws the menus and editable HUD over the Metal view. The home screen uses a custom illustrated runner and a moving map preview. The profile and update text are local.
 - The map selector searches installed levels. It supports favorites, two movement modes, track filtering and local times. No online map downloads or global rankings are connected.
 - Finish summaries compare the total time with the previous best. The graph displays cumulative differences against the previous best when both runs have matching split counts. Otherwise it displays stage durations. Historical replays are unavailable.
 - The optional nearby lobby exchanges messages and map names with other copies of this app. It has no Steam account, matchmaking or in-world ghost integration.

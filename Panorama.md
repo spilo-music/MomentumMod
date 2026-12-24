@@ -1,32 +1,39 @@
-# Panorama compatibility
+# Panorama runtime
 
-The reference is [Momentum Panorama at 84d4558](https://github.com/momentum-mod/panorama/tree/84d45580ad698c4f38c1c4591a7ae98e809eee91). The native port uses a narrow configuration import and implements its own AppKit views. The [software notice](Notices/Panorama.md) ships in the application bundle.
+The reference is [Momentum Panorama at 84d4558](https://github.com/momentum-mod/panorama/tree/84d45580ad698c4f38c1c4591a7ae98e809eee91). The native app uses AppKit and JavaScriptCore over the Metal game view. The [software notice](Notices/Panorama.md) ships in the application bundle.
 
-## Refreshing the configuration
+## Build with the source layouts
 
-Point the importer at a local Panorama checkout containing layout, styles and scripts. It reads text files without executing scripts or retrieving artwork. A normal build uses the checked-in property list and needs no network access.
+Use a trusted checkout. The loading screen script is compiled locally and executes in JavaScriptCore. Preparing the package requires Python 3, Node.js and npm. The following commands fetch the software directories at the tested revision.
 
 ```sh
-python3 Tools/ImportPanorama.py /path/to/panorama --check
-python3 Tools/ImportPanorama.py /path/to/panorama
-git diff -- Source/Interface/Panorama.plist
+git clone --filter=blob:none --no-checkout https://github.com/momentum-mod/panorama ../Panorama
+git -C ../Panorama sparse-checkout set layout styles scripts
+git -C ../Panorama checkout --detach 84d45580ad698c4f38c1c4591a7ae98e809eee91
+bash Tools/PreparePanorama.sh ../Panorama
 bash Build.sh
 ```
 
-The check compares extracted configuration values. It cannot certify visual parity. New panel identifiers still need native actions and tests. The importer skips commented XML nodes and reports missing required controls.
+Preparation checks upstream identifiers and color values, installs the build tools in a local cache, and writes `Panels.json` under `~/Library/Caches/Momentum/Panorama`. Set `PanoramaCache` for both commands to override this path. The app embeds its own copy and needs no Node installation at runtime. Without a prepared package, the build uses the native fallback and `Source/Interface/Panorama.plist`.
 
-| Reference | Native implementation |
+For an upstream update, review the new source first. Run `python3 Tools/ImportPanorama.py ../Panorama` and inspect the property list diff before repeating preparation. New control types and events require separate bindings.
+
+## Implemented pipeline
+
+- `Tools/CompilePanels.js` compiles the main Sass entry point and transpiles the loading screen TypeScript module. PostCSS collects simple type, ID and class selectors.
+- `Tools/CompilePanels.py` reads XML recursively, resolves supported declarations by specificity and source order, applies inline styles and packages the panel trees. The reference revision produces 134 layout trees and 1,761 simple selector entries.
+- `Source/Panorama/Runtime.mm` loads four layout trees into a JavaScriptCore context. `Runtime.js` handles panel lookup, event registration, visibility, dialog variables and a subset of Panorama sizing, alignment and flow.
+- `Tests/InterfaceTest.mm` checks the navigation, loading events, geometry, visibility and supported action lists when the package is present. The screen tests also run with the fallback.
+
+## Coverage
+
+| Upstream layout | Active native behavior |
 | --- | --- |
-| [Main menu](https://github.com/momentum-mod/panorama/blob/84d4558/layout/pages/main-menu/main-menu.xml) | Active top and drawer radio button IDs in document order, mapped to native commands. The local profile remains available in the header. |
-| [Menu sizing](https://github.com/momentum-mod/panorama/blob/84d4558/styles/pages/main-menu.scss) | Top navigation height, right rail width and drawer width scaled from 1080 to 720 layout units. |
-| [Theme](https://github.com/momentum-mod/panorama/blob/84d4558/styles/config.scss) | Six literal color values imported. Navigation, map selection, loading and comparison visuals use a subset. Text uses native fonts. |
-| Map selector and leaderboards | Installed maps, local launch history, favorites, track selection, gallery, times and pagination. |
-| Settings and HUD | Searchable sections, controls, draggable components, three preset slots, position readout and replay timeline. |
-| Finish screen | Per-stage durations, previous best and cumulative differences when comparable splits exist. |
-| Community | Nearby rooms and local profile. No Steam authentication, global times, rank points or online map downloads. |
+| [Main menu](https://github.com/momentum-mod/panorama/blob/84d4558/layout/pages/main-menu/main-menu.xml) | Top and drawer radio button order, sizing, padding and recognized activation routes. Native imagery and home content. |
+| [Loading screen](https://github.com/momentum-mod/panorama/blob/84d4558/layout/pages/loading-screen.xml) | Upstream TypeScript handler receives map-load and reset events through a local bridge. XML layout and Sass size the labels and progress bar. Local previews and two loading phases supply the content. |
+| [Settings](https://github.com/momentum-mod/panorama/blob/84d4558/layout/pages/settings/settings.xml) | Five supported XML routes select native mouse, keyboard, video, network and HUD controls. |
+| [Replay controls](https://github.com/momentum-mod/panorama/blob/84d4558/layout/hud/replay-controls.xml) | Seven recognized XML actions control the local recording. Chapters mark stage changes and the finish. Tick numbers start at one inside the retained buffer. |
 
-## Runtime boundary
+## Remaining work
 
-The [upstream architecture](https://github.com/momentum-mod/panorama/blob/84d4558/README.md) relies on a game-specific layout engine, native panels, a TypeScript and V8 runtime, and C++ event bindings. The importer does not implement these runtimes. Upstream fonts, video backgrounds, logos and player artwork are outside this import.
-
-At the reference revision a static scan found 134 XML files, 127 distinct capitalized panel tags and 23 API namespaces referenced in TypeScript calls. These counts describe the source tree, not the number of completed screens. Game-specific weapon HUDs, zoning tools, spectating and other unsupported gameplay systems remain outside this build.
+Compiled trees are not automatically playable screens. Other views, including map selection, run comparisons, lobby and the HUD editor, still use the native implementation. The full cascade, state selectors, localization, animations, specialized panels and the remaining TypeScript modules need additional work. The upstream [game architecture](https://github.com/momentum-mod/panorama/blob/84d4558/README.md) relies on C++ services unavailable here. The runtime has no Steam account, global times, online downloads or original artwork package.

@@ -497,9 +497,26 @@
     }
     else if (event.type==NSEventTypeLeftMouseDown && y<32)
     {
-        if (fabs(x-.32)<.06) replay.step(-1);
-        if (fabs(x-.68)<.06) replay.step(1);
-        if (fabs(x-.50)<.06) [self togglePlayback];
+        NSString *action=[hud actionAt:x];
+        if ([action isEqual:@"GoToStart"]) replay.goToTick(1);
+        if ([action isEqual:@"GoToPreviousTick"]) replay.step(-1);
+        if ([action isEqual:@"GoToNextTick"]) replay.step(1);
+        if ([action isEqual:@"GoToPreviousChapter"]) replay.chapter(-1);
+        if ([action isEqual:@"GoToNextChapter"]) replay.chapter(1);
+        if ([action isEqual:@"PlayPause"]) [self togglePlayback];
+        if ([action isEqual:@"SelectTick"])
+        {
+            replay.paused = true;
+            auto prompt = [NSAlert new];
+            prompt.messageText = [NSString stringWithFormat:@"Go to tick (1–%zu)",replay.length()];
+            NSTextField *field = [NSTextField textFieldWithString:@(replay.tick()).stringValue];
+            field.frame = NSMakeRect(0,0,240,26);
+            prompt.accessoryView = field;
+            prompt.window.initialFirstResponder = field;
+            [prompt addButtonWithTitle:@"Go"];
+            [prompt addButtonWithTitle:@"Cancel"];
+            if ([prompt runModal]==NSAlertFirstButtonReturn) replay.goToTick(field.integerValue);
+        }
     }
 }
 
@@ -655,7 +672,7 @@
             bool wasFinished = session.finished;
             int stage = session.stage;
             session.tick(logic,collision,player,mode,input,camera.yaw,camera.pitch);
-            replay.record(player,camera.yaw,camera.pitch,step);
+            replay.record(player,camera.yaw,camera.pitch,step,session.stage!=stage || session.finished!=wasFinished);
             if (session.armed)
             {
                 [splits removeAllObjects];

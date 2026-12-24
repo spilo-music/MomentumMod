@@ -122,6 +122,12 @@ void Runner()
     return self;
 }
 
+- (void)setHud:(Overlay *)overlay
+{
+    _hud = overlay;
+    overlay.replayCommands = panels.navigation[@"replay"];
+}
+
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
 - (CGFloat)scale { return MIN(self.bounds.size.width/1280,self.bounds.size.height/720); }
@@ -218,7 +224,7 @@ void Runner()
     Box(1280-rail,bar,rail,720-bar,Ink(0x040608,.72),0);
     [self nav:@"Root" icon:@"forward.fill" x:0 y:0 width:203 text:@"Momentum"];
     CGFloat x=203;
-    NSDictionary *icons=@{@"Maps":@"play.circle.fill",@"Learn":@"book.fill",@"Settings":@"gearshape.fill",
+    NSDictionary *icons=@{@"Maps":@"play.circle",@"Learn":@"book.fill",@"Settings":@"gearshape.fill",
                           @"Lobby":@"person.2.fill",@"Updates":@"newspaper.fill"};
     NSArray *top=panels.navigation[@"top"] ?: @[@{@"action":@"Maps"},@{@"action":@"Learn"},@{@"action":@"Settings"}];
     for (NSDictionary *item in top)
@@ -453,7 +459,7 @@ void Runner()
     {
         for (NSDictionary *panel in elements.allValues)
         {
-            auto style=panel[@"style"];
+            NSDictionary *style=panel[@"style"];
             CGFloat x=[panel[@"x"] doubleValue]/1.5, y=[panel[@"y"] doubleValue]/1.5;
             CGFloat width=[panel[@"w"] doubleValue]/1.5, height=[panel[@"h"] doubleValue]/1.5;
             if ([panel[@"type"] isEqual:@"ProgressBar"])
@@ -497,7 +503,9 @@ void Runner()
     NSDictionary *terms = @{@"Game":@"sensitivity invert", @"Controls":@"movement keys jump crouch keyboard",
                               @"Video":@"fullscreen frame rate fps fov field of view", @"HUD":@"speed timer color crosshair",
                               @"Network":@"network chat nearby"};
-    for (NSString *tab in @[@"Game",@"Controls",@"Video",@"HUD",@"Network"])
+    NSArray *tabs = panels.navigation[@"settings"];
+    if (!tabs.count) tabs = @[@"Game",@"Controls",@"Video",@"HUD",@"Network"];
+    for (NSString *tab in tabs)
     {
         NSString *search = [NSString stringWithFormat:@"%@ %@",namesByTab[tab],terms[tab]];
         if (settingsQuery.length && ![search localizedCaseInsensitiveContainsString:settingsQuery]) continue;

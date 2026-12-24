@@ -25,6 +25,8 @@ int main(int argc, char **argv)
         {
             auto runtime = [PanelRuntime new];
             assert(runtime.layoutCount>=134);
+            assert([runtime.navigation[@"settings"] count]==5);
+            assert([runtime.navigation[@"replay"] count]==7);
             NSArray *top=runtime.navigation[@"top"];
             assert(top.count==3 && [top.firstObject[@"action"] isEqual:@"Maps"]);
             auto map = [runtime loading:@"TriggerTests" mode:@"Bhop" uploading:NO];
@@ -45,6 +47,8 @@ int main(int argc, char **argv)
         [window.contentView addSubview:hud];
         [window.contentView addSubview:dashboard];
         dashboard.hud = hud;
+        assert([[hud actionAt:.5] isEqual:@"PlayPause"]);
+        assert(![hud actionAt:.1]);
         dashboard.maps = @[@"TriggerTests",@"CubemapTest",@"ShaderTest"];
         dashboard.current = dashboard.map = dashboard.maps.firstObject;
         dashboard.profile = @"Bhop";
@@ -77,7 +81,7 @@ int main(int argc, char **argv)
             {
                 click(180,293);
                 Snapshot(dashboard,folder,@"Video");
-                click(180,346);
+                click(180,hud.replayCommands.count ? 404 : 346);
                 Snapshot(dashboard,nil,@"Interface");
                 click(475,248);
                 assert([dashboard.page isEqual:@"Customize"]);

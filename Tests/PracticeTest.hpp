@@ -29,7 +29,7 @@ void TestPractice(const World &world)
     for (int i = 0; i < 10000; ++i)
     {
         point.player.feet.x = i;
-        recording.record(point.player,point.yaw,point.pitch,.01);
+        recording.record(point.player,point.yaw,point.pitch,.01,i%1000==0);
     }
     assert(recording.begin() && recording.duration() > 89.98 && recording.duration() <= 90);
     assert(recording.current().eye.x >= 999);
@@ -46,5 +46,14 @@ void TestPractice(const World &world)
     recording.seek(100);
     recording.step(1);
     assert(recording.tick()==recording.length());
+    recording.chapter(-1);
+    assert(recording.current().eye.x==9000);
+    recording.chapter(-1);
+    assert(recording.current().eye.x==8000);
+    recording.chapter(1);
+    assert(recording.current().eye.x==9000);
+    recording.goToTick(1);
+    recording.goToTick(0);
+    assert(recording.tick()==1);
     printf("Practice snapshots and replay boundaries passed\n");
 }

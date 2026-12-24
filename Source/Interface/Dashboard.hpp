@@ -3,7 +3,7 @@
 
 @class Overlay;
 @interface Dashboard : NSView
-@property(weak) Overlay *hud;
+@property(nonatomic,weak) Overlay *hud;
 @property(copy) NSString *page;
 @property(copy) NSString *map;
 @property(copy) NSString *current;

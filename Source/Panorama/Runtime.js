@@ -130,6 +130,14 @@ function createRuntime(layouts) {
         return result;
     }
 
+    function collect(node, match, list = []) {
+        if (node.disabled === "true") return list;
+        const action = match(node.onactivate || "");
+        if (action) list.push(action);
+        for (const child of node.children) collect(child, match, list);
+        return list;
+    }
+
     function navigation() {
         const page = layouts["pages/main-menu/main-menu"];
         const bar = find(page,"MainMenuNavBar");
@@ -150,7 +158,20 @@ function createRuntime(layouts) {
             }
             return result;
         }
-        return {top:buttons(top,parseFloat(bar.style.height),false),
+        const pages = {MouseSubSection:"Game", KeybindSubSection:"Controls", VideoSettings:"Video",
+                       OnlineSettings:"Network", InterfaceSettings:"HUD"};
+        const settings = collect(layouts["pages/settings/settings"], code => {
+            const route = /^SettingsHandler\.navigateTo(?:Tab|Subsection)\('\w+'(?:,\s*'\w+')?\)/.exec(code);
+            if (!route) return null;
+            const target = route[0].split("'").slice(-2)[0];
+            return pages[target];
+        });
+        const replay = collect(layouts["hud/replay-controls"], code => {
+            if (code === "ReplayControlsHandler.showGoToTickDialog()") return "SelectTick";
+            const call = /^MomentumReplayAPI\.(GoToStart|GoToPreviousChapter|GoToPreviousTick|PlayPause|GoToNextTick|GoToNextChapter)\(\)$/.exec(code);
+            return call && call[1];
+        });
+        return {settings,replay,top:buttons(top,parseFloat(bar.style.height),false),
                 side:buttons(side.children[0],parseFloat(side.style.width),true)};
     }
     return {mount,loading,navigation};

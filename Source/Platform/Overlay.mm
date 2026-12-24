@@ -52,6 +52,18 @@
     }
 }
 
+- (NSArray<NSString *> *)commands
+{
+    return self.replayCommands.count ? self.replayCommands : @[@"GoToPreviousTick",@"PlayPause",@"GoToNextTick"];
+}
+
+- (NSString *)actionAt:(CGFloat)fraction
+{
+    NSArray *actions = self.commands;
+    NSInteger index = floor((fraction-.2)*actions.count/.6);
+    return index>=0 && index<NSInteger(actions.count) ? actions[index] : nil;
+}
+
 - (void)drawRect:(NSRect)rect
 {
     auto prefs = NSUserDefaults.standardUserDefaults;
@@ -102,9 +114,15 @@
         [dark setFill];
         NSRectFill(NSMakeRect(0,0,width,86));
         label(self.replayText,width*.5,64,15,white);
-        label(@"◀",width*.32,18,14,white);
-        label(self.replayPaused ? @"▶" : @"Ⅱ",width*.5,18,17,accent);
-        label(@"▶",width*.68,18,14,white);
+        NSDictionary *icons = @{@"GoToStart":@"|◀",@"GoToPreviousChapter":@"◀◀",@"GoToPreviousTick":@"◀",
+                                  @"PlayPause":self.replayPaused ? @"▶" : @"Ⅱ",@"GoToNextTick":@"▶",
+                                  @"GoToNextChapter":@"▶▶",@"SelectTick":@"Tick…"};
+        NSArray *actions = self.commands;
+        for (NSUInteger i=0;i<actions.count;i++)
+        {
+            CGFloat center = width*(.2+.6*(i+.5)/actions.count);
+            label(icons[actions[i]],center,17,15,[actions[i] isEqual:@"PlayPause"] ? accent : white);
+        }
         [NSColor.grayColor setFill];
         NSRectFill(NSMakeRect(width*.12,38,width*.76,5));
         [accent setFill];

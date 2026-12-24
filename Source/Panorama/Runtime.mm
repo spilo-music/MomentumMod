@@ -22,7 +22,7 @@
     if (![layouts isKindOfClass:NSDictionary.class] || ![package[@"loading"] isKindOfClass:NSString.class]) return nil;
     _layoutCount = layouts.count;
     NSMutableDictionary *active = [NSMutableDictionary dictionary];
-    for (NSString *key in @[@"pages/main-menu/main-menu",@"pages/loading-screen"])
+    for (NSString *key in @[@"pages/main-menu/main-menu",@"pages/loading-screen",@"pages/settings/settings",@"hud/replay-controls"])
     {
         if (!layouts[key]) return nil;
         active[key] = layouts[key];

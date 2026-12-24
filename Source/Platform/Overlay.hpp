@@ -17,6 +17,8 @@
 @property(copy) NSString *coordinates;
 @property(copy) NSString *replayText;
 @property BOOL replayPaused;
+@property(copy) NSArray<NSString *> *replayCommands;
+- (NSString *)actionAt:(CGFloat)fraction;
 - (void)cycleLayout;
 - (void)resetLayout;
 @end

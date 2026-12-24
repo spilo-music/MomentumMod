@@ -59,6 +59,7 @@ struct Frame
     Vec eye;
     float yaw, pitch, speed;
     double time;
+    bool chapter;
 };
 
 class Replay
@@ -70,10 +71,10 @@ class Replay
 public:
     bool active = false, paused = false;
 
-    void record(const Player &player, float yaw, float pitch, double dt)
+    void record(const Player &player, float yaw, float pitch, double dt, bool chapter=false)
     {
         clock += dt;
-        frames.push_back({player.eye(),yaw,pitch,player.speed(),clock});
+        frames.push_back({player.eye(),yaw,pitch,player.speed(),clock,chapter});
         while (frames.front().time < clock-90) frames.pop_front();
     }
 
@@ -103,6 +104,28 @@ public:
         if (direction > 0 && index+1 < frames.size()) ++index;
         if (direction < 0 && index) --index;
         cursor = frames[index].time;
+    }
+
+    void goToTick(size_t tick)
+    {
+        if (!active || tick<1 || tick>frames.size()) return;
+        paused = true;
+        index = tick-1;
+        cursor = frames[index].time;
+    }
+
+    void chapter(int direction)
+    {
+        if (!active) return;
+        size_t target = index;
+        do
+        {
+            if (direction<0 && target) --target;
+            else if (direction>0 && target+1<frames.size()) ++target;
+            else break;
+        }
+        while (!frames[target].chapter);
+        goToTick(target+1);
     }
 
     size_t tick() const { return index+1; }

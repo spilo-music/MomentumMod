@@ -15,6 +15,8 @@ With a sibling checkout named `game`, run `bash Build.sh` without arguments. The
 
 ## Interface
 
+To enable the XML, Sass and TypeScript pipeline, follow the [Panorama build steps](Panorama.md) before running the build. The optional prepared package adds source-driven menu routes, loading screen behavior, settings navigation and replay actions.
+
 The game opens on the main menu. See [Panorama compatibility](Panorama.md) for the upstream source revision and import process. Learn opens four TriggerTests practice starts. Choose Play, select an installed map and movement mode, then choose Play Map. Click the search field to type, use the stars to save favorites, and cycle tracks to filter local results. Sort by name, last play or local popularity. Local popularity counts map launches on this Mac. The track filter only changes the leaderboard. Enter a start zone in the map to start its timer.
 
 Escape opens the pause menu. Tab toggles the local leaderboard. Each map, mode and track keeps up to 100 unassisted times on this Mac. The finish panel shows the previous best, stage durations and the most recent replay buffer of up to 90 seconds.
@@ -27,7 +29,7 @@ In a logged-in desktop session the build captures map previews and runs the AppK
 
 ## Maps and practice
 
-Press M to select TriggerTests, CubemapTest or ShaderTest when installed. Press H to toggle the HUD. K saves a practice state for the current map, L restores it, and [ or ] cycles saved states. P plays back up to 90 seconds of movement. Space pauses playback and the arrow keys seek five seconds. During replay, click or drag the timeline to seek. Brackets step one recorded tick at a time. Escape exits replay. The numbered practice shortcuts 1–5 apply to TriggerTests.
+Press M to select TriggerTests, CubemapTest or ShaderTest when installed. Press H to toggle the HUD. K saves a practice state for the current map, L restores it, and [ or ] cycles saved states. P plays back up to 90 seconds of movement. Space pauses playback and the arrow keys seek five seconds. During replay, click or drag the timeline to seek. Brackets step one recorded tick at a time. With the Panorama package, use the bottom bar to jump to the beginning, move between chapter markers or select a specific tick. Escape exits replay. The numbered practice shortcuts 1–5 apply to TriggerTests.
 
 ## Movement
 

@@ -137,11 +137,17 @@ void Player::tick(const Collision &world, Mode mode, Controls input)
         }
     }
     surfing = false;
-    velocity.z -= Gravity * dt * .5f;
+    float gravity = input.slide.noGravity ? 0 : Gravity;
+    if (input.slide.active)
+    {
+        input.jump &= input.slide.allowJump && !input.slide.stick;
+        grounded = input.jump && velocity.z <= 140 && world.sweep(feet,-Up,height()).normal.z >= Walkable;
+    }
+    velocity.z -= gravity * dt * .5f;
     if (grounded && input.jump)
     {
         grounded = false;
-        velocity.z += std::sqrt(2 * Gravity * 57) - Gravity * dt * .5f;
+        velocity.z += std::sqrt(2 * Gravity * 57) - gravity * dt * .5f;
         Vec lift = Up * 1.5f;
         if (world.sweep(feet,lift,height()).fraction == 1) feet += lift;
     }
@@ -153,12 +159,12 @@ void Player::tick(const Collision &world, Mode mode, Controls input)
     else Slide(*this,world,dt);
     float reach = grounded ? Step + .03125f : 1.f;
     Hit floor = world.sweep(feet,-Up * reach,height());
-    grounded = velocity.z <= 140 && floor.normal.z >= Walkable;
+    grounded = !input.slide.active && velocity.z <= 140 && floor.normal.z >= Walkable;
     if (grounded)
     {
         feet -= Up * (reach * floor.fraction);
         velocity.z = 0;
         surfing = false;
     }
-    else velocity.z -= Gravity * dt * .5f;
+    else velocity.z -= gravity * dt * .5f;
 }

@@ -21,14 +21,17 @@ clang++ "${Flags[@]}" -c Source/Physics/Collision.cpp -o "$Work/Collision.o" &
 Collision=$!
 clang++ "${Flags[@]}" -c Source/Physics/Movement.cpp -o "$Work/Movement.o" &
 Movement=$!
+clang++ "${Flags[@]}" -c Source/Gameplay/Triggers.cpp -o "$Work/Triggers.o" &
+Triggers=$!
 clang++ "${Flags[@]}" -fobjc-arc -c Source/Graphics/Renderer.mm -o "$Work/Renderer.o" &
 Graphics=$!
 clang++ "${Flags[@]}" -fobjc-arc -c Source/Platform/Application.mm -o "$Work/Application.o"
 wait "$Loader"
 wait "$Collision"
 wait "$Movement"
+wait "$Triggers"
 wait "$Graphics"
-clang++ -std=c++20 Tests/WorldTest.cpp "$Work/Bsp.o" "$Work/Collision.o" "$Work/Movement.o" -o "$Work/WorldTest"
+clang++ -std=c++20 Tests/WorldTest.cpp "$Work/Bsp.o" "$Work/Collision.o" "$Work/Movement.o" "$Work/Triggers.o" -o "$Work/WorldTest"
 "$Work/WorldTest" "$Map"
 clang++ "${Flags[@]}" "$Work"/*.o -framework Cocoa -framework Metal -framework MetalKit -framework QuartzCore -framework CoreGraphics -o "$App/Contents/MacOS/Momentum"
 codesign --force --sign - "$App"

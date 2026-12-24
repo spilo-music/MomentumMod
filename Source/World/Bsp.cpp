@@ -81,12 +81,33 @@ Vec ParseVector(const std::string &text)
     return {x, y, z};
 }
 
-std::string Property(const std::string &entity, const std::string &key)
+struct Entity
 {
-    std::smatch value;
-    std::regex pattern("\"" + key + "\"\\s+\"([^\"]*)\"");
-    return std::regex_search(entity, value, pattern) ? value[1].str() : "";
-}
+    std::unordered_map<std::string,std::string> fields;
+    std::vector<std::string> outputs;
+
+    explicit Entity(const std::string &text)
+    {
+        static const std::regex pair(R"kv("([^"]+)"\s*"([^"]*)")kv");
+        for (std::sregex_iterator it(text.begin(),text.end(),pair), end; it != end; ++it)
+        {
+            auto key = (*it)[1].str(), value = (*it)[2].str();
+            if (key == "OnStartTouch") outputs.push_back(value);
+            fields[key] = value;
+        }
+    }
+
+    std::string get(const std::string &key, std::string fallback = "") const
+    {
+        auto it = fields.find(key);
+        return it == fields.end() ? fallback : it->second;
+    }
+
+    int number(const std::string &key, int fallback = 0) const
+    {
+        return fields.contains(key) ? std::stoi(fields.at(key)) : fallback;
+    }
+};
 
 Vec Palette(const std::string &name, Vec base)
 {
@@ -180,7 +201,7 @@ void AddFace(World &world, const Map &map, int face, Vec origin)
             world.collision.addTriangle(mesh[i].position, mesh[i+1].position, mesh[i+2].position);
 }
 
-void AddSolids(World &world, const Map &map, int model, Vec origin)
+void AddSolids(Collision &collision, const Map &map, int model, Vec origin)
 {
     std::vector<int> stack{map[14].read<int>(model, 48, 36)};
     std::vector<bool> visited(map[5].size / 32);
@@ -222,9 +243,70 @@ void AddSolids(World &world, const Map &map, int model, Vec origin)
                     else solid.minimum[k/2] = -distance;
                 }
             }
-            world.collision.solids.push_back(std::move(solid));
+            collision.solids.push_back(std::move(solid));
         }
     }
+}
+
+void ReadLogic(Logic &logic, const Map &map, const Entity &e)
+{
+    auto type = e.get("classname");
+    auto name = e.get("targetname");
+    if (type == "filter_activator_name") logic.filters[name] = e.get("filtername");
+    if (type == "game_text") logic.messages[name] = e.get("message");
+    if (type == "point_template") logic.templates[name] = e.get("Template01");
+    if (!type.starts_with("trigger_") && type != "info_landmark" &&
+        type != "info_target" && type != "info_teleport_destination") return;
+    Target anchor{ParseVector(e.get("origin")), ParseVector(e.get("angles","0 0 0")).y};
+    if (!name.empty()) logic.targets[name] = anchor;
+    if (!type.starts_with("trigger_") || e.number("StartDisabled")) return;
+
+    Trigger z;
+    z.anchor = anchor;
+    z.kind = type.substr(type.starts_with("trigger_momentum_") ? 17 : 8);
+    z.model = std::stoi(e.get("model").substr(1));
+    AddSolids(z.volume,map,z.model,anchor.origin);
+    if (z.volume.solids.empty()) throw std::runtime_error("Empty trigger volume");
+    z.track = e.number("track_number",-1);
+    z.flags = e.number("spawnflags");
+    z.zone = e.number("zone_number");
+    z.target = e.get("target");
+    z.landmark = e.get("landmark");
+    z.filter = e.get("filtername");
+    z.hold = std::stof(e.get("hold","0.5"));
+    z.limit = std::stof(e.get("bhopleavespeed","290"));
+    z.startOnJump = e.number("StartOnJump");
+    z.resetAngles = e.number("resetang",1) && !(z.flags & 32);
+    z.stop = e.number("mode") == 1;
+    z.slide = {z.kind == "slide", bool(e.number("AllowingJump")), bool(e.number("StuckOnGround")),
+               bool(e.number("DisableGravity"))};
+    if (z.kind == "setspeed")
+    {
+        float angle = ParseVector(e.get("Direction")).y * float(M_PI / 180);
+        float speed = std::stof(e.get("HorizontalSpeedAmount"));
+        z.speed = Vec{cosf(angle)*speed,sinf(angle)*speed,std::stof(e.get("VerticalSpeedAmount"))};
+        z.keepHorizontal = e.number("KeepHorizontalSpeed");
+        z.keepVertical = e.number("KeepVerticalSpeed");
+    }
+    for (auto line : e.outputs)
+    {
+        std::replace(line.begin(),line.end(),char(27),',');
+        std::istringstream stream(line);
+        std::string target, action, arg, delay;
+        std::getline(stream,target,',');
+        std::getline(stream,action,',');
+        std::getline(stream,arg,',');
+        std::getline(stream,delay,',');
+        if (action == "Display") z.message = target;
+        if (action == "AddOutput" && arg.starts_with("targetname ")) z.assign = arg.substr(11);
+        if (action == "ForceSpawn") z.spawn = target;
+        if (action == "Kill")
+        {
+            z.remove = target;
+            z.delay = std::stof(delay);
+        }
+    }
+    logic.zones.push_back(std::move(z));
 }
 
 void AddModel(World &world, const Map &map, int model, Vec origin)
@@ -249,19 +331,20 @@ World LoadWorld(const char *path)
         world.lighting.push_back(std::ldexp(value, int8_t(rgb[3])));
     }
     AddModel(world, map, 0, {});
-    AddSolids(world, map, 0, {});
+    AddSolids(world.collision, map, 0, {});
     std::string entities = map[0].string(0);
     std::regex block("\\{[^{}]*\\}");
     bool found = false;
     for (std::sregex_iterator it(entities.begin(), entities.end(), block), end; it != end; ++it)
     {
-        auto entity = it->str();
-        auto type = Property(entity, "classname");
+        Entity entity(it->str());
+        ReadLogic(world.logic,map,entity);
+        auto type = entity.get("classname");
         if (type == "info_player_start" || type == "info_teleport_destination")
         {
             Destination point;
-            point.position = ParseVector(Property(entity, "origin")) + Vec{0,0,64};
-            point.yaw = ParseVector(Property(entity, "angles")).y;
+            point.position = ParseVector(entity.get("origin")) + Vec{0,0,64};
+            point.yaw = ParseVector(entity.get("angles")).y;
             if (type == "info_player_start")
             {
                 world.spawn = point;
@@ -271,14 +354,14 @@ World LoadWorld(const char *path)
         }
         if (type == "func_brush" || type == "func_rotating")
         {
-            auto model = Property(entity, "model");
+            auto model = entity.get("model");
             if (model.starts_with("*"))
             {
                 int index = std::stoi(model.substr(1));
-                Vec origin = ParseVector(Property(entity, "origin"));
+                Vec origin = ParseVector(entity.get("origin"));
                 AddModel(world, map, index, origin);
-                if (Property(entity,"Solidity") != "1" && Property(entity,"StartDisabled") != "1")
-                    AddSolids(world, map, index, origin);
+                if (entity.get("Solidity") != "1" && entity.get("StartDisabled") != "1")
+                    AddSolids(world.collision, map, index, origin);
             }
         }
     }

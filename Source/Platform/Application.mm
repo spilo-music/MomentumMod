@@ -13,6 +13,8 @@
     std::unique_ptr<Renderer> renderer;
     Camera camera;
     Collision collision;
+    Logic logic;
+    Session session;
     Player player;
     Mode mode;
     double accumulator, nextTitle;
@@ -40,6 +42,7 @@
     for (auto point : world.destinations)
         if (simd_distance(point.position, world.spawn.position) > 32) addLocation(point);
     collision = std::move(world.collision);
+    logic = std::move(world.logic);
     self.depthStencilPixelFormat = MTLPixelFormatDepth32Float;
     self.clearColor = MTLClearColorMake(.54, .69, .79, 1);
     self.preferredFramesPerSecond = 120;
@@ -80,12 +83,15 @@
     NSString *state = flying ? @"Q / E   Down / Up" : waiting ? @"Hold D to launch" :
         player.surfing ? @"On ramp" : player.grounded ? @"Ground" : @"Air";
     NSString *hint = captured ? @"R   Retry     V   Fly     Esc   Release" : @"Click to look     1   Bhop     2   Surf     Tab   Area";
+    auto status = session.status();
+    if (!status.empty()) hint = [NSString stringWithUTF8String:status.c_str()];
     self.window.title = [NSString stringWithFormat:@"Momentum   /   %@     ·     %.0f u/s     ·     %@     |     %@",
                          profile, player.speed(), state, hint];
 }
 
 - (void)resetPlayer
 {
+    session = Session{};
     flying = false;
     waiting = practice == 2;
     jumpPressed = false;
@@ -121,6 +127,7 @@
         player = Player{feet};
     }
     else player.velocity = Vec{};
+    session = Session{};
     flying = !flying;
     waiting = false;
     accumulator = 0;
@@ -147,6 +154,11 @@
         case 53: [self setFlight:NO]; return;
         case 9: [self toggleFlight]; return;
         case 15: [self resetPlayer]; return;
+        case 29:
+            location = 0;
+            practice = 0;
+            [self resetPlayer];
+            return;
         case 18:
         case 19:
             practice = event.keyCode == 18 ? 1 : 2;
@@ -199,14 +211,13 @@
             player.velocity = Vec{0,400,0};
             waiting = false;
         }
-        Vec heading{cosf(camera.yaw),sinf(camera.yaw),0};
-        Controls input{heading * forward + camera.right() * side, keys[49], keys[8], shift};
         if (!waiting) accumulator += delta;
         double step = Player::interval(mode);
         while (accumulator >= step)
         {
-            input.jump = keys[49] || jumpPressed;
-            player.tick(collision,mode,input);
+            Vec heading{cosf(camera.yaw),sinf(camera.yaw),0};
+            Controls input{heading * forward + camera.right() * side, keys[49] || jumpPressed, keys[8], shift};
+            session.tick(logic,collision,player,mode,input,camera.yaw,camera.pitch);
             jumpPressed = false;
             accumulator -= step;
         }

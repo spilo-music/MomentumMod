@@ -1,3 +1,4 @@
+#include "TriggerTest.hpp"
 #include "../Source/World/World.hpp"
 #include "../Source/Physics/Movement.hpp"
 #include <cassert>
@@ -103,6 +104,10 @@ int main(int argc, char **argv)
     assert(world.vertices.size() > 9000 && world.vertices.size() % 3 == 0);
     for (auto v : world.vertices)
         assert(std::isfinite(simd_length(v.position)));
+    TestPortals(world);
+    TestRoutes(world);
+    TestZones(world);
+    TestZoneMovement(world);
     TestSteps();
     TestCollision(world.collision);
     TestBhop(world.collision);

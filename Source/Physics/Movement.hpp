@@ -3,12 +3,21 @@
 
 enum class Mode { Bhop, Surf };
 
+struct SlideSettings
+{
+    bool active = false;
+    bool allowJump = false;
+    bool stick = false;
+    bool noGravity = false;
+};
+
 struct Controls
 {
     Vec wish{};
     bool jump = false;
     bool duck = false;
     bool walk = false;
+    SlideSettings slide;
 };
 
 struct Player

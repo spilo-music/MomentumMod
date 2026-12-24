@@ -1,9 +1,7 @@
 #pragma once
-#include "../Physics/Collision.hpp"
+#include "../Gameplay/Triggers.hpp"
 #include <vector>
 #include <cstdint>
-
-
 
 struct Vertex
 {
@@ -23,6 +21,7 @@ struct Destination
 struct World
 {
     Collision collision;
+    Logic logic;
     Destination spawn{};
     std::vector<Destination> destinations;
     std::vector<Vertex> vertices;

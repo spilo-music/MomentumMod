@@ -13,13 +13,25 @@ open ~/Applications/Momentum.app
 
 With a sibling checkout named `game`, run `bash Build.sh` without arguments. The second optional argument sets the installation directory. The script runs the loader, collision, movement, traversal and trigger tests, creates a Universal Binary, signs the bundle locally and verifies both architectures.
 
+## Interface
+
+The game opens on the main menu. Choose Play, select an installed map and movement mode, then choose Play Map. Click the search field to type, use the stars to save favorites, and cycle tracks to filter local results. The track filter only changes the leaderboard. Enter a start zone in the map to start its timer.
+
+Escape opens the pause menu. Tab toggles the local leaderboard. Each map, mode and track keeps up to 100 unassisted times on this Mac. The finish panel shows the previous best, stage durations and the most recent replay buffer of up to 90 seconds.
+
+Settings includes mouse sensitivity, vertical inversion, frame cap, field of view, fullscreen and movement key assignments. Click a control and press an available key to reassign it. Assigning an occupied movement key swaps the bindings. The HUD editor is available from Settings and Tab. Drag an enabled component to reposition it. Size, typeface, accent color and positions persist locally.
+
+Lobby uses Apple Multipeer Connectivity for optional nearby chat and map presence. Create a room on one Mac, choose Find rooms on another, then accept the invitation on the host. Grant local network access when prompted. Leave disconnects the session. Rooms do not synchronize player positions or connect to Steam.
+
+In a logged-in desktop session the build captures map previews and runs the AppKit screen tests. Set `MomentumPreviews=0` for a headless build.
+
 ## Maps and practice
 
 Press M to select TriggerTests, CubemapTest or ShaderTest when installed. Press H to toggle the HUD. K saves a practice state for the current map, L restores it, and [ or ] cycles saved states. P plays back up to 90 seconds of movement. Space pauses playback and the arrow keys seek five seconds. Escape exits replay. The numbered practice shortcuts 1–5 apply to TriggerTests.
 
 ## Movement
 
-Click to capture the mouse. Escape releases it. The title shows horizontal speed in map units per second and the current movement state.
+Click to capture the mouse. Escape opens the pause menu and releases it. The title shows horizontal speed in map units per second and the current movement state.
 
 | Input | Action |
 | --- | --- |
@@ -33,7 +45,7 @@ Click to capture the mouse. Escape releases it. The title shows horizontal speed
 | C / Shift | Crouch / walk |
 | B | Switch between bhop and surf settings in place |
 | R | Restart at the current practice point or destination |
-| Tab / Shift + Tab | Next / previous map destination |
+| N / Shift + Tab | Next / previous map destination |
 | V | Toggle free flight. Use Q and E for altitude and Shift for speed |
 | Command + Q | Quit |
 

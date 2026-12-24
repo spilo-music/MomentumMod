@@ -76,8 +76,9 @@ void Renderer::draw(MTKView *view, Camera camera, NSString *capture)
     auto command = [queue commandBuffer];
     auto encoder = [command renderCommandEncoderWithDescriptor:pass];
     float aspect = float(view.drawableSize.width / view.drawableSize.height);
-    Vec basis[] = {camera.position, camera.forward(), camera.right() * (1.45f / aspect),
-                   simd_cross(camera.right(), camera.forward()) * 1.45f};
+    float zoom = 1.45f / tanf(float([NSUserDefaults.standardUserDefaults doubleForKey:@"Fov"] ?: 90)*float(M_PI/360));
+    Vec basis[] = {camera.position, camera.forward(), camera.right() * (zoom / aspect),
+                   simd_cross(camera.right(), camera.forward()) * zoom};
     [encoder setRenderPipelineState:pipeline];
     [encoder setDepthStencilState:depth];
     [encoder setVertexBuffer:mesh offset:0 atIndex:0];

@@ -1,71 +1,110 @@
+#import "../Interface/Bindings.hpp"
 #import "Overlay.hpp"
 
 @implementation Overlay
+{
+    NSMutableDictionary<NSString *,NSValue *> *regions;
+}
 - (NSView *)hitTest:(NSPoint)point { return nil; }
+
+- (NSString *)componentAt:(NSPoint)point
+{
+    NSPoint p = [self convertPoint:point fromView:nil];
+    for (NSString *key in regions) if (NSPointInRect(p,regions[key].rectValue)) return key;
+    return nil;
+}
+
+- (void)move:(NSString *)key to:(NSPoint)point
+{
+    auto p = [self convertPoint:point fromView:nil];
+    [NSUserDefaults.standardUserDefaults setObject:@[@(p.x/self.bounds.size.width),@(p.y/self.bounds.size.height)]
+                                           forKey:[@"Position." stringByAppendingString:key]];
+    self.needsDisplay = YES;
+}
+
+- (void)resetLayout
+{
+    for (NSString *key in @[@"Speed",@"Timer",@"Keys",@"Dot",@"Size",@"Color",@"Font"])
+    {
+        auto prefs = NSUserDefaults.standardUserDefaults;
+        [prefs removeObjectForKey:[@"Position." stringByAppendingString:key]];
+        [prefs removeObjectForKey:[@"Hud" stringByAppendingString:key]];
+        if ([key isEqual:@"Color"] || [key isEqual:@"Font"]) [prefs removeObjectForKey:key];
+    }
+}
 
 - (void)drawRect:(NSRect)rect
 {
+    auto prefs = NSUserDefaults.standardUserDefaults;
     CGFloat width = self.bounds.size.width, height = self.bounds.size.height;
-    NSColor *white = NSColor.whiteColor;
-    NSColor *mint = [NSColor colorWithRed:.45 green:.98 blue:.84 alpha:1];
-    NSColor *dark = [NSColor colorWithRed:.045 green:.075 blue:.095 alpha:.85];
-    auto panel = ^(NSRect area, NSColor *color)
+    CGFloat scale = [prefs doubleForKey:@"HudSize"]*.01*MIN(1.,width/900.);
+    auto dark = [NSColor colorWithWhite:.035 alpha:.74];
+    auto white = NSColor.whiteColor;
+    NSArray *colors = @[[NSColor colorWithSRGBRed:.32 green:.96 blue:.83 alpha:1],white,
+                        NSColor.systemOrangeColor,NSColor.systemCyanColor];
+    NSColor *accent = colors[[prefs integerForKey:@"Color"]%4];
+    regions = [NSMutableDictionary dictionary];
+    auto box = ^(NSString *key,CGFloat x,CGFloat y,CGFloat w,CGFloat h)
     {
-        [color setFill];
-        [[NSBezierPath bezierPathWithRoundedRect:area xRadius:6 yRadius:6] fill];
+        NSArray *saved = [prefs arrayForKey:[@"Position." stringByAppendingString:key]];
+        if (saved.count==2) { x=[saved[0] doubleValue]*width; y=[saved[1] doubleValue]*height; }
+        w*=scale;
+        h*=scale;
+        NSRect area = NSMakeRect(MAX(0,MIN(width-w,x-w/2)),MAX(0,MIN(height-h,y-h/2)),w,h);
+        regions[key]=[NSValue valueWithRect:area];
+        if (self.editing)
+        {
+            [dark setFill];
+            NSRectFill(area);
+            [accent setStroke];
+            [NSBezierPath strokeRect:area];
+        }
+        return area;
     };
-    auto label = ^(NSString *text, NSRect area, CGFloat size, NSColor *color, NSTextAlignment alignment)
+    auto label = ^(NSString *text,CGFloat x,CGFloat y,CGFloat size,NSColor *color)
     {
         if (!text.length) return;
-        auto style = [NSMutableParagraphStyle new];
-        style.alignment = alignment;
-        style.lineBreakMode = NSLineBreakByTruncatingTail;
-        auto font = [NSFont monospacedDigitSystemFontOfSize:size weight:NSFontWeightSemibold];
-        NSDictionary *attrs = @{NSFontAttributeName:font,NSForegroundColorAttributeName:color,
-                                 NSParagraphStyleAttributeName:style};
-        area.origin.y += floor((area.size.height-[text sizeWithAttributes:attrs].height)*.5);
-        [text drawInRect:area withAttributes:attrs];
+        auto font = [prefs boolForKey:@"Font"] ? [NSFont monospacedSystemFontOfSize:size*scale weight:NSFontWeightBold] :
+             [NSFont monospacedDigitSystemFontOfSize:size*scale weight:NSFontWeightBold];
+        NSDictionary *attrs = @{NSFontAttributeName:font,NSForegroundColorAttributeName:color};
+        auto span = [text sizeWithAttributes:attrs];
+        NSPoint p = NSMakePoint(x-span.width/2,y-span.height/2);
+        [text drawAtPoint:NSMakePoint(p.x+1,p.y-2) withAttributes:@{NSFontAttributeName:font,NSForegroundColorAttributeName:dark}];
+        [text drawAtPoint:p withAttributes:attrs];
     };
-    panel(NSMakeRect(18,height-58,224,40),dark);
-    label(self.level,NSMakeRect(30,height-58,200,40),14,white,NSTextAlignmentLeft);
-    if (self.clockText.length)
+    if ([prefs boolForKey:@"HudTimer"])
     {
-        CGFloat span = MIN(360,width-280);
-        panel(NSMakeRect(width-span-18,height-58,span,40),dark);
-        label(self.clockText,NSMakeRect(width-span-8,height-58,span-20,40),15,mint,NSTextAlignmentCenter);
+        auto r = box(@"Timer",width/2,height-52*scale,460,68);
+        label(self.clockText.length ? self.clockText : @"00:00.000",NSMidX(r),NSMidY(r)+10*scale,20,white);
+        label(self.level,NSMidX(r),NSMidY(r)-16*scale,13,accent);
     }
-    if (self.message.length)
+    if ([prefs boolForKey:@"HudSpeed"])
     {
-        panel(NSMakeRect(width/2-193,height-106,386,34),dark);
-        label(self.message,NSMakeRect(width/2-182,height-106,364,34),14,white,NSTextAlignmentCenter);
+        auto r = box(@"Speed",width/2,height*.245,200,82);
+        label(@(self.speed).stringValue,NSMidX(r),NSMidY(r)+9*scale,40,accent);
+        label([@"u/s    ·    " stringByAppendingString:self.detail ?: @""],NSMidX(r),NSMidY(r)-24*scale,13,white);
     }
-    if (self.crosshair)
+    if ([prefs boolForKey:@"HudKeys"])
     {
-        auto dot = NSMakeRect(floor(width/2)-2,floor(height/2)-2,4,4);
-        panel(NSInsetRect(dot,-1,-1),dark);
-        panel(dot,white);
+        auto r = box(@"Keys",width*.5,66*scale,208,34);
+        NSArray *bindings = AssignedKeys();
+        NSInteger order[] = {1,0,2,3,5,4};
+        for (NSInteger i=0;i<6;++i)
+        {
+            BOOL on = self.pressed & (1UL<<i);
+            NSRect cell = NSMakeRect(r.origin.x+(4+i*29)*scale,r.origin.y+4*scale,(i==5?54:26)*scale,26*scale);
+            [(on ? accent : dark) setFill];
+            [[NSBezierPath bezierPathWithRoundedRect:cell xRadius:3 yRadius:3] fill];
+            NSString *title = KeyTitle(bindings[order[i]]);
+            label([title isEqual:@"Space"] && i!=5 ? @"␣" : title,NSMidX(cell),NSMidY(cell),12,on ? NSColor.blackColor : white);
+        }
     }
-    CGFloat base = self.help.length ? 58 : 20;
-    panel(NSMakeRect(width/2-101,base,202,58),dark);
-    label([NSString stringWithFormat:@"%ld",(long)self.speed],NSMakeRect(width/2-94,base,84,58),30,mint,NSTextAlignmentRight);
-    label(@"u/s",NSMakeRect(width/2,base+27,96,23),12,white,NSTextAlignmentLeft);
-    label(self.detail,NSMakeRect(width/2,base+7,96,23),12,white,NSTextAlignmentLeft);
-    NSArray *keys = @[@"A",@"W",@"S",@"D",@"C",@"Space"];
-    CGFloat x = 18;
-    for (NSUInteger i = 0; i < keys.count; ++i)
+    if (self.crosshair && [prefs boolForKey:@"HudDot"])
     {
-        BOOL on = self.pressed & (1UL << i);
-        CGFloat span = i == 5 ? 54 : 26;
-        auto box = NSMakeRect(x,base,span,26);
-        panel(box,on ? mint : dark);
-        label(keys[i],box,12,on ? dark : white,NSTextAlignmentCenter);
-        x += span + 4;
+        [accent setFill];
+        [[NSBezierPath bezierPathWithOvalInRect:NSInsetRect(box(@"Dot",width/2,height/2,28,28),11*scale,11*scale)] fill];
     }
-    if (self.help.length)
-    {
-        CGFloat span = MIN(width-36,680);
-        panel(NSMakeRect(width/2-span/2,16,span,30),dark);
-        label(self.help,NSMakeRect(width/2-span/2+6,16,span-12,30),12,white,NSTextAlignmentCenter);
-    }
+    label(self.message,width/2,height*.78,16,white);
+    label(self.help,width/2,18,12,white);
 }
 @end

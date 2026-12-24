@@ -26,7 +26,7 @@ Content="$(dirname "$Map")/.."
 if [ -f "$Content/materials/triggertest_atlas.vtf" ]; then export TestTriggerAssets=1; fi
 if [ -f "$Content/models/shadertest/shaderball_pbr.mdl" ]; then export TestShaderAssets=1; fi
 python3 -B Tools/PackAssets.py "$Content" "$App/Contents/Resources"
-Flags=(-std=c++20 -O2 -arch x86_64 -arch arm64)
+Flags=(-ISource/Platform -std=c++20 -O2 -arch x86_64 -arch arm64)
 clang++ "${Flags[@]}" -c Source/World/Bsp.cpp -o "$Work/Bsp.o" &
 Loader=$!
 clang++ "${Flags[@]}" -c Source/World/Assets.cpp -o "$Work/Assets.o" &
@@ -43,6 +43,10 @@ clang++ "${Flags[@]}" -fobjc-arc -c Source/Graphics/Renderer.mm -o "$Work/Render
 Graphics=$!
 clang++ "${Flags[@]}" -fobjc-arc -c Source/Platform/Overlay.mm -o "$Work/Overlay.o" &
 Overlay=$!
+clang++ "${Flags[@]}" -fobjc-arc -c Source/Interface/Dashboard.mm -o "$Work/Dashboard.o" &
+Dashboard=$!
+clang++ "${Flags[@]}" -fobjc-arc -c Source/Interface/Lobby.mm -o "$Work/Lobby.o" &
+Lobby=$!
 clang++ "${Flags[@]}" -fobjc-arc -c Source/Platform/Application.mm -o "$Work/Application.o"
 wait "$Loader"
 wait "$Assets"
@@ -52,9 +56,23 @@ wait "$Traversal"
 wait "$Triggers"
 wait "$Graphics"
 wait "$Overlay"
+wait "$Dashboard"
+wait "$Lobby"
 clang++ -std=c++20 Tests/WorldTest.cpp "$Work/Assets.o" "$Work/Bsp.o" "$Work/Collision.o" "$Work/Movement.o" "$Work/Traversal.o" "$Work/Triggers.o" -o "$Work/WorldTest"
 "$Work/WorldTest" "${Maps[@]}"
-clang++ "${Flags[@]}" "$Work"/*.o -framework Cocoa -framework Metal -framework MetalKit -framework QuartzCore -framework CoreGraphics -o "$App/Contents/MacOS/Momentum"
+clang++ "${Flags[@]}" "$Work"/*.o -framework MultipeerConnectivity -framework Cocoa -framework Metal -framework MetalKit -framework QuartzCore -framework CoreGraphics -o "$App/Contents/MacOS/Momentum"
+if [ "${MomentumPreviews:-1}" = 1 ] && [ "$(stat -f %Su /dev/console)" = "$(id -un)" ]; then
+    for File in "${Maps[@]}"; do
+        Name=$(basename "$File" .bsp)
+        MomentumMap="$Name" MomentumCapture="${File%.bsp}.png" "$App/Contents/MacOS/Momentum"
+    done
+    Screens="$Work/InterfaceTest.app/Contents"
+    mkdir -p "$Screens/MacOS" "$Screens/Resources"
+    cp "$App/Contents/Resources/"*.png "$Screens/Resources/"
+    clang++ -std=c++20 -fobjc-arc Tests/InterfaceTest.mm "$Work/Dashboard.o" "$Work/Lobby.o" "$Work/Overlay.o" \
+        -framework Cocoa -framework QuartzCore -framework MultipeerConnectivity -o "$Screens/MacOS/InterfaceTest"
+    "$Screens/MacOS/InterfaceTest"
+fi
 codesign --force --sign - "$App"
 codesign --verify --all-architectures "$App"
 lipo -archs "$App/Contents/MacOS/Momentum"

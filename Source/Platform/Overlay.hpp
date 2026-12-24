@@ -10,4 +10,8 @@
 @property NSInteger speed;
 @property NSUInteger pressed;
 @property BOOL crosshair;
+@property BOOL editing;
+- (NSString *)componentAt:(NSPoint)point;
+- (void)move:(NSString *)key to:(NSPoint)point;
+- (void)resetLayout;
 @end

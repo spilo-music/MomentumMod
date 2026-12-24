@@ -9,6 +9,13 @@ The reference is the supplied Momentum Mod checkout under `mp/game/momentum` and
 - Render BSP faces and displacements using available light samples, VMT base textures, DXT1 and DXT5 images, and planar overlays.
 - Render the first body variation and highest detail mesh from matching MDL, VVD and DX90 VTX files. The loader applies skin selections and placement transforms.
 
+## Native interface
+
+- AppKit draws the menus and editable HUD over the Metal view. The home screen uses a custom illustrated runner and a moving map preview. The profile and update text are local.
+- The map selector searches installed levels. It supports favorites, two movement modes, track filtering and local times. No online map downloads or global rankings are connected.
+- Finish summaries compare the total time with the previous best. The graph displays stage durations. Historical replays and per-stage best comparisons are unavailable.
+- The optional nearby lobby exchanges messages and map names with other copies of this app. It has no Steam account, matchmaking or in-world ghost integration.
+
 ## Content verification
 
 | Map | Local result | Limitations |

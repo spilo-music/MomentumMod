@@ -1,6 +1,8 @@
+#import "../Interface/Bindings.hpp"
 #include "../Graphics/Renderer.hpp"
 #include "../Gameplay/Practice.hpp"
 #import "Overlay.hpp"
+#import "../Interface/Dashboard.hpp"
 #include <algorithm>
 #include <array>
 #include <memory>
@@ -14,6 +16,11 @@
     std::unique_ptr<Renderer> renderer;
     Camera camera;
     Overlay *hud;
+    Dashboard *menuView;
+    NSMutableArray<NSNumber *> *splits;
+    double splitTime;
+    BOOL hideHud;
+    float sensitivity, vertical;
     NSArray<NSString *> *maps;
     NSString *level, *feedback;
     double feedbackUntil;
@@ -58,6 +65,11 @@
     auto path = [NSBundle.mainBundle pathForResource:name ofType:@"bsp"];
     if (!path) throw std::runtime_error("Map missing");
     auto world = LoadWorld(path.fileSystemRepresentation);
+    [self install:name world:world];
+}
+
+- (void)install:(NSString *)name world:(World &)world
+{
     auto next = std::make_unique<Renderer>(self.device, world);
     std::vector<Camera> starts;
     auto addLocation = [&](Destination point)
@@ -81,16 +93,118 @@
     [self resetPlayer];
 }
 
+- (void)syncMenu
+{
+    menuView.current = menuView.map = level;
+    menuView.profile = mode == Mode::Surf ? @"Surf" : @"Bhop";
+    menuView.track = session.track;
+}
+
+- (void)openPage:(NSString *)page
+{
+    [self setFlight:NO];
+    [self syncMenu];
+    [menuView show:page];
+}
+
+- (void)resume
+{
+    menuView.playing = YES;
+    menuView.current = level;
+    [menuView show:nil];
+    last = 0;
+    [self.window makeFirstResponder:self];
+    [self setFlight:YES];
+}
+
+- (void)startMap:(NSString *)name
+{
+    if ([menuView.page isEqual:@"Loading"]) return;
+    [self setFlight:NO];
+    menuView.map = name;
+    [menuView show:@"Loading"];
+    NSString *path = [NSBundle.mainBundle pathForResource:name ofType:@"bsp"];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
+        try
+        {
+            if (!path) throw std::runtime_error("Map missing");
+            auto world = std::make_shared<World>(LoadWorld(path.fileSystemRepresentation));
+            dispatch_async(dispatch_get_main_queue(),^{
+                try
+                {
+                    [self install:name world:*world];
+                    self->mode = [self->menuView.profile isEqual:@"Surf"] ? Mode::Surf : Mode::Bhop;
+                    [self resume];
+                }
+                catch (const std::exception &error)
+                {
+                    [self->menuView show:@"Maps"];
+                    self->menuView.notice = @(error.what());
+                }
+            });
+        }
+        catch (const std::exception &error)
+        {
+            NSString *reason = @(error.what());
+            dispatch_async(dispatch_get_main_queue(),^{
+                [self->menuView show:@"Maps"];
+                self->menuView.notice = reason;
+            });
+        }
+    });
+}
+
+- (void)applySettings
+{
+    auto preferences = NSUserDefaults.standardUserDefaults;
+    self.preferredFramesPerSecond = [preferences integerForKey:@"Rate"];
+    sensitivity = .000024f*[preferences floatForKey:@"Sensitivity"];
+    vertical = [preferences boolForKey:@"Invert"] ? -sensitivity : sensitivity;
+}
+
+- (void)command:(NSString *)key
+{
+    if ([key isEqual:@"Apply"]) [self applySettings];
+    else if ([key isEqual:@"Fullscreen"]) [self.window toggleFullScreen:nil];
+    else if ([key isEqual:@"Maps"]) [self openPage:@"Maps"];
+    else if ([key isEqual:@"Start"]) [self startMap:menuView.map];
+    else if ([key isEqual:@"Resume"]) [self resume];
+    else if ([key isEqual:@"Quit"]) [NSApp terminate:nil];
+    else if ([key isEqual:@"Home"])
+    {
+        menuView.playing = NO;
+        [self resetPlayer];
+        [self openPage:@"Home"];
+    }
+    else if ([key isEqual:@"Retry"]) { [self resetPlayer]; [self resume]; }
+    else if ([key isEqual:@"Replay"] && replay.begin()) [self resume];
+}
+
 - (void)chooseMap:(NSMenuItem *)item
 {
-    try
+    if ([menuView.page isEqual:@"Loading"]) return;
+    [self syncMenu];
+    [self startMap:item.title];
+}
+
+- (void)finishRun
+{
+    auto prefs = NSUserDefaults.standardUserDefaults;
+    double best = [prefs doubleForKey:self.bestKey];
+    [splits addObject:@(session.elapsed-splitTime)];
+    NSDictionary *entry = @{@"Time":@(session.elapsed),@"Best":@(best),@"Practice":@(assisted),@"Splits":[splits copy]};
+    if (!assisted)
     {
-        [self loadLevel:item.title];
+        if (!best || session.elapsed < best) [prefs setDouble:session.elapsed forKey:self.bestKey];
+        NSString *key = [NSString stringWithFormat:@"Runs.%@.%d.%d",level,int(mode),session.track];
+        NSMutableArray *runs = [[prefs arrayForKey:key] mutableCopy] ?: [NSMutableArray array];
+        [runs addObject:entry];
+        [runs sortUsingDescriptors:@[[NSSortDescriptor sortDescriptorWithKey:@"Time" ascending:YES]]];
+        if (runs.count>100) [runs removeLastObject];
+        [prefs setObject:runs forKey:key];
     }
-    catch (const std::exception &error)
-    {
-        [self notify:@(error.what())];
-    }
+    menuView.result = entry;
+    [self openPage:@"Finish"];
 }
 
 - (void)selectPoint:(NSInteger)index
@@ -100,12 +214,15 @@
     PracticePoint point;
     if (!point.decode(points[selected].UTF8String,collision,logic))
         return [self notify:@"Location unavailable on this map"];
+    splits = [NSMutableArray array];
+    splitTime = 0;
     session = Session{};
     session.track = point.track;
     session.stage = point.stage;
     session.progress = point.progress;
     session.name = point.name;
     session.elapsed = point.elapsed;
+    splitTime = session.elapsed;
     session.running = point.running;
     mode = point.mode;
     player = point.player;
@@ -131,6 +248,7 @@
 
 - (void)practiceAction:(NSMenuItem *)sender
 {
+    if (!menuView.hidden) return;
     switch (sender.tag)
     {
         case 0: [self savePoint]; break;
@@ -194,7 +312,15 @@
     [self loadLevel:initial ?: @"TriggerTests"];
     self.depthStencilPixelFormat = MTLPixelFormatDepth32Float;
     self.clearColor = MTLClearColorMake(.54, .69, .79, 1);
-    self.preferredFramesPerSecond = 120;
+    menuView = [[Dashboard alloc] initWithFrame:self.bounds];
+    menuView.maps = maps;
+    menuView.hud = hud;
+    menuView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    menuView.wantsLayer = YES;
+    __weak GameView *weak = self;
+    menuView.command = ^(NSString *action){ [weak command:action]; };
+    [self addSubview:menuView];
+    [self applySettings];
     if (capture)
     {
         auto index = NSProcessInfo.processInfo.environment[@"MomentumLocation"].integerValue;
@@ -206,6 +332,8 @@
     self.window.delegate = self;
     [self.window makeFirstResponder:self];
     [self setFlight:NO];
+    if (capture) [menuView show:nil];
+    else [self openPage:@"Home"];
 }
 
 - (BOOL)acceptsFirstResponder { return YES; }
@@ -259,6 +387,8 @@
 
 - (void)resetPlayer
 {
+    splits = [NSMutableArray array];
+    splitTime = 0;
     session = Session{};
     assisted = practice != 0 || location != 0;
     replay = Replay{};
@@ -310,6 +440,8 @@
         player = Player{feet};
     }
     else player.velocity = Vec{};
+    splits = [NSMutableArray array];
+    splitTime = 0;
     session = Session{};
     assisted = YES;
     replay = Replay{};
@@ -327,21 +459,17 @@
 - (void)mouseMoved:(NSEvent *)event
 {
     if (!captured || replay.active) return;
-    camera.yaw -= float(event.deltaX) * .0024f;
-    camera.pitch = std::clamp(camera.pitch - float(event.deltaY) * .0024f, -1.565f, 1.565f);
+    camera.yaw -= float(event.deltaX) * sensitivity;
+    camera.pitch = std::clamp(camera.pitch - float(event.deltaY) * vertical, -1.565f, 1.565f);
 }
 
 - (void)keyDown:(NSEvent *)event
 {
+    if (!menuView.hidden) return [menuView handle:event];
     if (event.isARepeat) return;
-    if (event.keyCode == 46)
-    {
-        [self setFlight:NO];
-        auto list = [NSApp.mainMenu itemAtIndex:1].submenu;
-        [list popUpMenuPositioningItem:nil atLocation:NSMakePoint(20,self.bounds.size.height-65) inView:self];
-        return;
-    }
-    if (event.keyCode == 4) { hud.hidden = !hud.hidden; return; }
+    if (event.keyCode == 46) return [self openPage:@"Maps"];
+    if (event.keyCode == 48 && !(event.modifierFlags & NSEventModifierFlagShift)) return [self openPage:@"Board"];
+    if (event.keyCode == 4) { hideHud = !hideHud; return; }
     if (event.keyCode == 35)
     {
         keys.fill(false);
@@ -360,13 +488,14 @@
     if ((event.keyCode == 18 || event.keyCode == 19 || event.keyCode == 20 ||
          event.keyCode == 21 || event.keyCode == 23) && ![level isEqual:@"TriggerTests"])
         return [self notify:@"Practice shortcuts 1–5 are on TriggerTests"];
-    switch (event.keyCode)
+    NSUInteger code = MovementCode(event.keyCode);
+    switch (code)
     {
         case 40: [self savePoint]; return;
         case 37: [self selectPoint:selected]; return;
         case 33: [self selectPoint:selected-1]; return;
         case 30: [self selectPoint:selected+1]; return;
-        case 53: [self setFlight:NO]; return;
+        case 53: [self openPage:@"Pause"]; return;
         case 9: [self toggleFlight]; return;
         case 15: [self resetPlayer]; return;
         case 29:
@@ -392,6 +521,7 @@
             accumulator = 0;
             [self updateTitle];
             return;
+        case 45:
         case 48:
         {
             size_t step = (event.modifierFlags & NSEventModifierFlagShift) ? locations.size() - 1 : 1;
@@ -402,12 +532,13 @@
         }
         case 49: jumpPressed = !flying; break;
     }
-    if (event.keyCode < keys.size()) keys[event.keyCode] = true;
+    if (code < keys.size()) keys[code] = true;
 }
 
 - (void)keyUp:(NSEvent *)event
 {
-    if (event.keyCode < keys.size()) keys[event.keyCode] = false;
+    NSUInteger code = MovementCode(event.keyCode);
+    if (code < keys.size()) keys[code] = false;
 }
 
 - (void)drawRect:(NSRect)rect
@@ -416,6 +547,15 @@
     double now = CACurrentMediaTime();
     double delta = last ? std::clamp(now-last,0.,.25) : 0;
     last = now;
+    hud.editing = [menuView.page isEqual:@"Customize"];
+    hud.hidden = !hud.editing && (!menuView.hidden || hideHud);
+    if (!menuView.hidden)
+    {
+        [menuView refresh];
+        if (hud.editing) [self updateTitle];
+        renderer->draw(self,camera,nil);
+        return;
+    }
     float forward = float(keys[13] - keys[1]);
     float side = float(keys[2] - keys[0]);
     bool shift = NSEvent.modifierFlags & NSEventModifierFlagShift;
@@ -444,16 +584,24 @@
             Vec heading{cosf(camera.yaw),sinf(camera.yaw),0};
             Controls input{heading * forward + camera.right() * side, keys[49] || jumpPressed, keys[8], shift};
             bool wasFinished = session.finished;
+            int stage = session.stage;
             session.tick(logic,collision,player,mode,input,camera.yaw,camera.pitch);
             replay.record(player,camera.yaw,camera.pitch,step);
-            if (!assisted && session.finished && !wasFinished && session.elapsed > 0)
+            if (session.armed)
             {
-                double best = [NSUserDefaults.standardUserDefaults doubleForKey:self.bestKey];
-                if (!best || session.elapsed < best)
-                {
-                    [NSUserDefaults.standardUserDefaults setDouble:session.elapsed forKey:self.bestKey];
-                    [self notify:@"New personal best"];
-                }
+                [splits removeAllObjects];
+                splitTime = 0;
+            }
+            if (session.running && session.stage > stage && stage > 0)
+            {
+                [splits addObject:@(session.elapsed-splitTime)];
+                splitTime = session.elapsed;
+            }
+            if (session.finished && !wasFinished && session.elapsed > 0)
+            {
+                accumulator = 0;
+                [self finishRun];
+                break;
             }
             jumpPressed = false;
             accumulator -= step;

@@ -7,6 +7,8 @@
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>CFBundleShortVersionString</key><string>0.1</string>
+    <key>NSLocalNetworkUsageDescription</key><string>Find nearby Momentum rooms and exchange chat messages and map names.</string>
+    <key>NSBonjourServices</key><array><string>_mom-local._tcp</string><string>_mom-local._udp</string></array>
     <key>NSHighResolutionCapable</key><true/>
 </dict>
 </plist>

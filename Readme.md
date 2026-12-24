@@ -11,7 +11,7 @@ bash Build.sh /absolute/path/to/triggertests.bsp
 open ~/Applications/Momentum.app
 ```
 
-With a sibling checkout named `game`, run `bash Build.sh` without arguments. The second optional argument sets the installation directory. The script runs the loader, collision and movement tests, creates a Universal Binary, signs the bundle locally and verifies both architectures.
+With a sibling checkout named `game`, run `bash Build.sh` without arguments. The second optional argument sets the installation directory. The script runs the loader, collision, movement and trigger tests, creates a Universal Binary, signs the bundle locally and verifies both architectures.
 
 ## Movement
 
@@ -19,6 +19,7 @@ Click to capture the mouse. Escape releases it. The title shows horizontal speed
 
 | Input | Action |
 | --- | --- |
+| 0 | Return to the lobby and clear run state |
 | 1 | Start bhop practice in the long corridor |
 | 2 | Set up on the short right-hand surf ramp |
 | W A S D | Move and strafe |
@@ -36,9 +37,17 @@ For bhop, build speed with W before holding Space. Release W in the air and alte
 
 Bhop uses a 10 ms step, 1000 air acceleration and a 100000 per-axis velocity limit. Surf uses 15 ms, 150 and 3500 respectively. Both use 800 gravity, a 30 u/s air projection cap and a standing hull of 32 × 32 × 62. Physics runs independently of Metal frame presentation. The implementation targets the public Momentum movement settings. Full replay parity has not been verified.
 
+## TriggerTests
+
+Press 0 to face the five orange portal panels. From left to right they lead to the surf bonus, bhop bonus, skate area, shooting range and movement test room. Select the desired movement profile with B. Walk into a panel to travel. Trigger contact uses the player hull, including the path between physics ticks. Flight bypasses triggers and clears the run.
+
+Direct teleports use the destination orientation. Landmark teleports preserve view and position relative to the source landmark. The corridor on key 1 loops through a landmark portal. To test it, hold W and watch your speed through several loops.
+
+The title shows track, stage and elapsed simulation time. Start zones arm the timer. Jump or leave the zone to begin. Stage and progress zones update the return point and clear onehop history. A second landing on a onehop, or staying too long on a timed pad, returns you to the current checkpoint when one is available. The finish time stays visible until a new start or reset.
+
 ## Scope
 
-The loader reads uncompressed VBSP 20 sections. Swept hull tests cover static solid brushes, player clips and displacement triangles. Brush entities stay at their initial transforms. The procedural grid substitutes for original textures. Automatic triggers, water movement, ladders, dynamic props and moving platforms are not simulated.
+The loader reads uncompressed VBSP 20 sections. Swept hull tests cover static solid brushes, player clips and displacement triangles. Brush entities stay at their initial transforms. The procedural grid substitutes for original textures. The trigger system handles the map’s player-facing movement rules, including name filters, speed changes, movement restrictions and slide flags. It uses the public 0.8.7 teleport mode defaults. Weapon templates track spawn and removal events only. There is no playable weapon system, Source scripting engine, water movement, ladder climbing or dynamic prop simulation. Timing is local, with no leaderboard submission.
 
 ## Verify a frame
 

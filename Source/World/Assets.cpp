@@ -101,6 +101,72 @@ Placement ReadPlacement(Reader &input)
     return {{v[0],v[1],v[2]},simd_matrix3x3(simd_mul(simd_mul(yaw,pitch),roll))};
 }
 
+void AddHull(Collision &collision, const Placement &pose, const std::vector<Vec> &points)
+{
+    std::vector<Vec> vertices;
+    vertices.reserve(points.size());
+    for (Vec p : points) vertices.push_back(pose.origin + simd_mul(pose.rotation,p));
+    Solid solid{vertices.front(),vertices.front(),{}};
+    for (Vec p : vertices)
+    {
+        solid.minimum = simd_min(solid.minimum,p);
+        solid.maximum = simd_max(solid.maximum,p);
+    }
+    auto axis = [&](Vec direction)
+    {
+        if (simd_length_squared(direction) < 1e-8f) return;
+        Vec n = simd_normalize(direction);
+        for (size_t i = 0; i < solid.planes.size(); i += 2)
+            if (simd_length_squared(simd_cross(n,solid.planes[i].normal)) < 1e-10f) return;
+        float low = simd_dot(n,vertices.front()), high = low;
+        for (Vec p : vertices)
+        {
+            float d = simd_dot(n,p);
+            low = std::min(low,d);
+            high = std::max(high,d);
+        }
+        solid.planes.push_back({n,high});
+        solid.planes.push_back({-n,-low});
+    };
+    for (Vec unit : {Vec{1,0,0},Vec{0,1,0},Vec{0,0,1}}) axis(unit);
+    for (size_t i = 0; i < vertices.size(); i += 3)
+    {
+        Vec a = vertices[i], b = vertices[i+1], c = vertices[i+2];
+        axis(simd_cross(b-a,c-a));
+        for (Vec edge : {b-a,c-b,a-c})
+            for (Vec unit : {Vec{1,0,0},Vec{0,1,0},Vec{0,0,1}}) axis(simd_cross(edge,unit));
+    }
+    collision.solids.push_back(std::move(solid));
+}
+
+void LoadHulls(Collision &collision, const char *path)
+{
+    Reader input{std::ifstream(std::filesystem::path(path).replace_extension(".hulls"),std::ios::binary)};
+    if (!input.file) return;
+    if (input.read<uint32_t>() != 0x31484d4d) throw std::runtime_error("Invalid physics pack");
+    int groups = input.count(65536);
+    size_t triangles = 0;
+    for (int i = 0; i < groups; ++i)
+    {
+        int count = input.count(65536), parts = input.count(4096);
+        std::vector<Placement> poses;
+        for (int j = 0; j < count; ++j) poses.push_back(ReadPlacement(input));
+        for (int j = 0; j < parts; ++j)
+        {
+            int faces = input.count(2048);
+            triangles += size_t(faces)*count;
+            if (faces < 4 || triangles > 2000000) throw std::runtime_error("Invalid physics geometry");
+            std::vector<Vec> points;
+            for (int k = 0; k < faces*3; ++k)
+            {
+                auto p = input.read<std::array<float,3>>();
+                points.push_back(Vec{p[0],p[1],p[2]});
+            }
+            for (const auto &pose : poses) AddHull(collision,pose,points);
+        }
+    }
+}
+
 void Model(World &world, Reader &input)
 {
     int count = input.count(65536), parts = input.count(4096);
@@ -130,6 +196,7 @@ void Model(World &world, Reader &input)
 
 void LoadAssets(World &world, const char *path)
 {
+    LoadHulls(world.collision,path);
     Reader input{std::ifstream(std::filesystem::path(path).replace_extension(".pack"),std::ios::binary)};
     if (!input.file) return;
     if (input.read<uint32_t>() != 0x31504d4d) throw std::runtime_error("Invalid asset pack");

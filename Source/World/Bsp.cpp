@@ -350,6 +350,8 @@ void AddSolids(Collision &collision, const Map &map, int model, Vec origin)
             if (side < 0 || sides < 6 || int64_t(side)+sides > int64_t(map[19].size/(map.wide ? 16 : 8)))
                 throw std::runtime_error("Invalid brush");
             Solid solid{};
+            solid.minimum = Vec{INFINITY,INFINITY,INFINITY} * -1.f;
+            solid.maximum = -solid.minimum;
             solid.ladder = (contents & 0x20000000) != 0;
             for (int k = 0; k < sides; ++k)
             {
@@ -357,10 +359,11 @@ void AddSolids(Collision &collision, const Map &map, int model, Vec origin)
                 Vec n = map[1].point(plane,20);
                 float distance = map[1].read<float>(plane,20,12) + simd_dot(n, origin);
                 solid.planes.push_back({n,distance});
-                if (k < 6)
+                for (int axis = 0; axis < 3; ++axis)
                 {
-                    if (k%2) solid.maximum[k/2] = distance;
-                    else solid.minimum[k/2] = -distance;
+                    if (n[(axis+1)%3] != 0 || n[(axis+2)%3] != 0) continue;
+                    if (n[axis] == 1) solid.maximum[axis] = std::min(solid.maximum[axis],distance);
+                    if (n[axis] == -1) solid.minimum[axis] = std::max(solid.minimum[axis],-distance);
                 }
             }
             auto &collection = water ? collision.water : collision.solids;

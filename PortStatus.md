@@ -27,7 +27,7 @@ The reference is the supplied Momentum Mod checkout under `mp/game/momentum` and
 
 ## Remaining work
 
-- Add prop collision, animation, entity visibility changes and moving brush simulation. Compare trigger event ordering and movement traces with the original runtime.
+- Extend static prop collision to additional solid types. Add animation, entity visibility changes and moving brush simulation. Compare trigger event ordering and movement traces with the original runtime.
 - Support more material parameters, normal maps, reflections, baked prop lighting, transparent surfaces and skyboxes.
 - Implement remaining movement modes, weapons, projectiles, run zones, persistent ghosts and original replay interoperability.
 - Extend settings, input binding, map management and online services. Local best times stay on the Mac.

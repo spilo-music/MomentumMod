@@ -1,3 +1,4 @@
+from Physics import write_hulls
 from io import BytesIO
 from pathlib import Path
 from struct import error, pack, unpack_from
@@ -108,6 +109,9 @@ def build(path, files, table=None, shared=None):
                 return 0
             key = patch[1]
         return 0
+
+    if imported:
+        write_hulls(path,table,read)
 
     strings, offsets, records = lump(43), lump(44), lump(2)
     materials = [material(name(strings, integer(offsets, integer(records, i+12)*4)))

@@ -11,7 +11,7 @@ def name(data, offset):
     return data[offset:data.index(b'\0', offset)].decode().lower().replace('\\', '/')
 
 
-def static_props(table, groups):
+def static_props(table, groups, solid_only=False):
     count = integer(table,0)
     if not count:
         return
@@ -28,6 +28,8 @@ def static_props(table, groups):
         raise ValueError('Invalid prop table')
     for i in range(total):
         entry = offset+4+i*stride
+        if solid_only and table[entry+30] != 6:
+            continue
         model = names[unpack_from('<H',table,entry+24)[0]]
         groups[model,integer(table,entry+32)].append(table[entry:entry+24])
 

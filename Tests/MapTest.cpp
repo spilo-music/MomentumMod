@@ -1,7 +1,31 @@
 #include "../Source/World/World.hpp"
 #include <cstdio>
 #include <cmath>
+#include <filesystem>
 #include <stdexcept>
+
+void TestBoreas(const World &world)
+{
+    Session session;
+    Player player{world.spawn.position - Vec{0,0,64}};
+    float yaw = world.spawn.yaw * float(M_PI/180), pitch = 0;
+    int contacts = 0;
+    for (int tick = 0; tick < 320; ++tick)
+    {
+        Controls input{};
+        if (tick > 80) input.wish = Vec{cosf(yaw),sinf(yaw),0};
+        session.tick(world.logic,world.collision,player,Mode::Surf,input,yaw,pitch);
+        if (tick >= 50 && tick <= 150 && (!player.grounded || fabsf(player.feet.z-14736) > .1f))
+            throw std::runtime_error("Missed the Boreas start deck");
+        if (tick >= 210 && tick <= 270 && player.surfing) ++contacts;
+    }
+    if (contacts < 30 || !player.grounded || fabsf(player.feet.z-14736) > .1f)
+        throw std::runtime_error("Boreas ramp or return teleport failed");
+    auto hit = world.collision.sweep(Vec{250,-14000,3300},Vec{0,0,-1600});
+    if (fabsf(hit.normal.z-.625f) > .005f || fabsf(3300-1600*hit.fraction-2766) > 1)
+        throw std::runtime_error("Missed rotated player clip");
+    printf("Boreas deck, %d surf contacts, teleport and rotated clip passed\n",contacts);
+}
 
 int main(int argc,char **argv)
 {
@@ -11,6 +35,7 @@ int main(int argc,char **argv)
         try
         {
             auto world = LoadWorld(argv[i]);
+            if (std::filesystem::path(argv[i]).stem() == "SurfBoreas") TestBoreas(world);
             size_t triangles = 0;
             for (auto batch : world.propBatches)
             {

@@ -47,6 +47,7 @@ struct Section
 struct Map
 {
     std::vector<char> bytes;
+    bool hdr = false;
 
     explicit Map(const char *path)
     {
@@ -60,6 +61,7 @@ struct Map
         Section header{bytes.data(), bytes.size()};
         if (header.read<int>(0) != 0x50534256 || header.read<int>(1) != 20)
             throw std::runtime_error("Expected VBSP version 20");
+        hdr = !(*this)[8].size && (*this)[53].size && (*this)[58].size;
     }
 
     Section operator[](int index) const
@@ -121,7 +123,7 @@ Vec Palette(const std::string &name, Vec base)
 
 void AddFace(World &world, const Map &map, int face, Vec origin)
 {
-    auto faces = map[7];
+    auto faces = map[map.hdr ? 58 : 7];
     int first = faces.read<int>(face, 56, 4);
     int count = faces.read<short>(face, 56, 8);
     int texture = faces.read<short>(face, 56, 10);
@@ -320,7 +322,7 @@ void AddModel(World &world, const Map &map, int model, Vec origin)
 {
     int first = map[14].read<int>(model, 48, 40);
     int count = map[14].read<int>(model, 48, 44);
-    if (first < 0 || count < 0 || int64_t(first) + count > int64_t(map[7].size / 56))
+    if (first < 0 || count < 0 || int64_t(first) + count > int64_t(map[map.hdr ? 58 : 7].size / 56))
         throw std::runtime_error("Invalid model");
     for (int i = 0; i < count; ++i) AddFace(world, map, first + i, origin);
 }
@@ -330,7 +332,7 @@ World LoadWorld(const char *path)
 {
     Map map(path);
     World world;
-    auto light = map[8];
+    auto light = map[map.hdr ? 53 : 8];
     for (size_t i = 0; i < light.size / 4; ++i)
     {
         auto rgb = light.read<std::array<uint8_t, 4>>(i);

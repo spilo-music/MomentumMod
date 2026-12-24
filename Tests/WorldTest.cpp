@@ -97,7 +97,17 @@ void TestSurf(const Collision &world)
 int main(int argc, char **argv)
 {
     setbuf(stdout,nullptr);
-    assert(argc == 2);
+    assert(argc >= 2);
+    for (int i = 2; i < argc; ++i)
+    {
+        auto level = LoadWorld(argv[i]);
+        Player p{level.spawn.position - Vec{0,0,64}};
+        assert(!level.vertices.empty() && level.vertices.size()%3 == 0);
+        assert(!level.lighting.empty() && !level.collision.solids.empty());
+        for (int tick = 0; tick < 100; ++tick) p.tick(level.collision,Mode::Bhop,{});
+        printf("%s: %zu triangles, spawn %.1f %.1f %.1f\n",argv[i],level.vertices.size()/3,p.feet.x,p.feet.y,p.feet.z);
+        assert(p.grounded && !level.collision.sweep(p.feet,Vec{}).inside);
+    }
     auto world = LoadWorld(argv[1]);
     assert(simd_distance(world.spawn.position, Vec{-352,608,1324}) < .01f);
     assert(world.spawn.yaw == 180);

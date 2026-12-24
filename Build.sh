@@ -14,6 +14,14 @@ mkdir -p "$App/Contents/MacOS" "$App/Contents/Resources" "$Output"
 cp Source/Platform/Info.plist "$App/Contents/"
 cp Source/Graphics/World.metal "$App/Contents/Resources/"
 cp "$Map" "$App/Contents/Resources/TriggerTests.bsp"
+Maps=("$Map")
+for Name in CubemapTest ShaderTest; do
+    File="$(dirname "$Map")/$(echo "$Name" | tr '[:upper:]' '[:lower:]').bsp"
+    if [ -f "$File" ]; then
+        cp "$File" "$App/Contents/Resources/$Name.bsp"
+        Maps+=("$File")
+    fi
+done
 Flags=(-std=c++20 -O2 -arch x86_64 -arch arm64)
 clang++ "${Flags[@]}" -c Source/World/Bsp.cpp -o "$Work/Bsp.o" &
 Loader=$!
@@ -35,7 +43,7 @@ wait "$Traversal"
 wait "$Triggers"
 wait "$Graphics"
 clang++ -std=c++20 Tests/WorldTest.cpp "$Work/Bsp.o" "$Work/Collision.o" "$Work/Movement.o" "$Work/Traversal.o" "$Work/Triggers.o" -o "$Work/WorldTest"
-"$Work/WorldTest" "$Map"
+"$Work/WorldTest" "${Maps[@]}"
 clang++ "${Flags[@]}" "$Work"/*.o -framework Cocoa -framework Metal -framework MetalKit -framework QuartzCore -framework CoreGraphics -o "$App/Contents/MacOS/Momentum"
 codesign --force --sign - "$App"
 codesign --verify --all-architectures "$App"

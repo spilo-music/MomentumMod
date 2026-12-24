@@ -1,3 +1,4 @@
+#import "../Platform/MapLibrary.hpp"
 #import "../Panorama/Runtime.hpp"
 #import "Navigation.hpp"
 #import "Bindings.hpp"
@@ -96,7 +97,7 @@ void Runner()
     BOOL favorites, editing, browsing, hosting;
     Lobby *lobby;
     PanelRuntime *panels;
-    NSInteger offset, binding, sortIndex;
+    NSInteger offset, binding, sortIndex, mapPage;
     BOOL collapsed, detailed, completed;
     NSString *drag, *parent, *returnPage, *settingsQuery, *roomQuery;
     double epoch, nextUpdate;
@@ -173,7 +174,7 @@ void Runner()
 {
     if (!images[map])
     {
-        NSString *file = [NSBundle.mainBundle pathForResource:map ofType:@"png"];
+        NSString *file = MapResource(map,@"png");
         if (file) images[map] = [[NSImage alloc] initWithContentsOfFile:file];
     }
     return images[map];
@@ -290,11 +291,11 @@ void Runner()
     [self button:@"Minimize" title:collapsed ? @"+" : @"−" x:549 y:134 w:36 h:30 active:NO];
     if (!collapsed)
     {
-        [self preview:_maps.lastObject rect:NSMakeRect(53,181,534,196)];
+        [self preview:_maps.count > 2 ? _maps[2] : _maps.firstObject rect:NSMakeRect(53,181,534,196)];
         Navigation::Fade(NSMakeRect(53,260,534,117),Ink(0,0),Ink(0,.92),90);
         Navigation::Heading(@"Native map collection",68,321,32,494,Light());
         Text(@"LOCAL UPDATE",55,398,13,Accent());
-        Text(@"Explore the three test maps with original textures,",55,426,17,Light(),525);
+        Text(@"Explore your installed maps,",55,426,17,Light(),525);
         Text(@"save practice locations and replay your last 90 seconds.",55,451,17,Light(),525);
         [self button:@"Library" title:@"Browse maps   ›" x:55 y:507 w:190 h:49 active:YES];
         [self button:@"Guide" title:@"Movement guide" x:256 y:507 w:190 h:49 active:NO];
@@ -334,8 +335,13 @@ void Runner()
     Text(@"On this Mac",882,216,16,Mute());
     Navigation::Heading(@"Map history",761,294,23,413,Light());
     NSInteger i = 0;
-    for (NSString *name in _maps)
+    NSArray *recent = [_maps sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b){
+        return [@([Prefs() doubleForKey:[@"Played." stringByAppendingString:b]])
+            compare:@([Prefs() doubleForKey:[@"Played." stringByAppendingString:a]])];
+    }];
+    for (NSString *name in recent)
     {
+        if (i == 3) break;
         CGFloat y=351+86*i++;
         [self preview:name rect:NSMakeRect(760,y,120,68)];
         Text(name,899,y+8,18,Light());
@@ -405,6 +411,7 @@ void Runner()
             return [a localizedStandardCompare:b];
         }];
     NSInteger i=0;
+    NSString *search = [query stringByReplacingOccurrencesOfString:@"_" withString:@""];
     for (NSString *name in ordered)
     {
         NSString *key = [@"Star." stringByAppendingString:name];
@@ -412,19 +419,23 @@ void Runner()
         BOOL done = NO;
         for (int track=0;track<3;track++)
             done |= [Prefs() doubleForKey:[NSString stringWithFormat:@"Best.%@.%d.%d",name,[_profile isEqual:@"Surf"],track]]>0;
-        if ((completed && !done) || (favorites && !star) || (query.length && ![name localizedCaseInsensitiveContainsString:query])) continue;
-        CGFloat y = 251+i++*116;
+        if ((completed && !done) || (favorites && !star) || (search.length && ![name localizedCaseInsensitiveContainsString:search])) continue;
+        NSInteger row = i++;
+        if (row/3 != mapPage) continue;
+        CGFloat y = 251+(row%3)*116;
         NSString *action = [@"Map." stringByAppendingString:name];
         targets[action] = [NSValue valueWithRect:NSMakeRect(40,y,438,107)];
         BOOL on = [name isEqual:_map];
         Box(40,y,498,107,on ? Ink(Navigation::Color(@"blue"),.42) : Ink(0xffffff,[hover isEqual:action] ? .21 : .08));
         [self preview:name rect:NSMakeRect(40,y,173,107)];
         if (on) Box(40,y,4,107,Accent());
-        Text(name,233,y+18,21,Light(),241,NSFontWeightBold);
-        Text([name isEqual:@"TriggerTests"] ? @"Movement   /   Practice" : @"Graphics   /   Sandbox",233,y+50,14,Mute());
+        Text(name,233,y+18,17,Light(),241,NSFontWeightBold);
+        Text([name isEqual:@"TriggerTests"] ? @"Movement   /   Practice" : [name hasPrefix:@"Surf"] ? @"Surf" : [name hasPrefix:@"Bhop"] ? @"Bhop" : @"Sandbox",233,y+50,14,Mute());
         Text(done ? @"✓  Completed" : @"Installed",233,y+75,13,done ? Accent() : Mute());
         [self button:key title:star ? @"★" : @"☆" x:484 y:y+32 w:40 h:40 active:star];
     }
+    if (mapPage) [self button:@"PreviousMaps" title:@"‹  Prev" x:315 y:611 w:104 h:41 active:NO];
+    if (i > (mapPage+1)*3) [self button:@"NextMaps" title:@"Next  ›" x:432 y:611 w:106 h:41 active:NO];
     Text(i ? [NSString stringWithFormat:@"%ld of %lu installed",long(i),_maps.count] : @"No maps match these filters",42,624,16,Mute());
     Box(572,77,650,604,Panel());
     [self preview:_map rect:NSMakeRect(572,77,650,215)];
@@ -446,7 +457,7 @@ void Runner()
     NSString *description = @{@"TriggerTests":@"Teleporters, ramps, water, ladders and timed tracks.",
                                @"ShaderTest":@"Material and model comparison course.",
                                @"CubemapTest":@"Indoor lighting and surface test."}[_map];
-    Text(description,120,580,16,Light());
+    Text(description ?: @"Imported local map",120,580,16,Light());
     [self button:@"CloseGallery" title:@"Return to maps" x:934 y:550 w:185 h:43 active:NO];
 }
 
@@ -480,7 +491,7 @@ void Runner()
         return;
     }
     Navigation::Heading(_map,32,20,46,850,Light());
-    Text(@"Momentum Mod    /    Test maps",35,88,21,Light());
+    Text(@"Momentum Mod    /    Local maps",35,88,21,Light());
     Text(_profile.uppercaseString,922,31,34,Light(),324,NSFontWeightHeavy,NSTextAlignmentRight);
     Text([_map isEqual:@"TriggerTests"] ? @"Practice   •   3 tracks" : @"Sandbox   •   Unrated",861,86,20,Light(),385,NSFontWeightMedium,NSTextAlignmentRight);
     Text(@"K saves your position. Press L to return to it.",0,604,17,Light(),1280,NSFontWeightMedium,NSTextAlignmentCenter);
@@ -737,7 +748,7 @@ void Runner()
     if (home || loading || (!_playing && !edit))
     {
         CGFloat pan = home ? 22*sin((CACurrentMediaTime()-epoch)*.19) : 0;
-        [self preview:loading || [_page isEqual:@"Maps"] ? _map : _maps.lastObject rect:NSMakeRect(-82+pan,-46,1444,812)];
+        [self preview:loading || [_page isEqual:@"Maps"] ? _map : _maps.count > 2 ? _maps[2] : _maps.firstObject rect:NSMakeRect(-82+pan,-46,1444,812)];
     }
     [Ink(0x06121f,edit ? .12 : home ? .28 : loading ? .39 : .64) setFill];
     NSRectFillUsingOperation(NSMakeRect(-5000,-5000,10000,10000),NSCompositingOperationSourceOver);
@@ -834,13 +845,25 @@ void Runner()
     if ([key isEqual:@"FindSetting"] || [key isEqual:@"RoomSearch"]) { editing=YES; return; }
     if ([key isEqual:@"ClearSetting"]) { settingsQuery=@""; return; }
     if ([key isEqual:@"ClearRooms"]) { roomQuery=@""; return; }
+    if ([key isEqual:@"PreviousMaps"]) { mapPage=MAX(0,mapPage-1); return; }
+    if ([key isEqual:@"NextMaps"]) { ++mapPage; return; }
+    if ([@[@"Sort",@"Completed",@"Favorites",@"Clear"] containsObject:key] ||
+        (favorites && [key hasPrefix:@"Star."])) mapPage=0;
     if ([key isEqual:@"Sort"]) { sortIndex=(sortIndex+1)%4; return; }
     if ([key isEqual:@"Completed"]) { completed=!completed; return; }
     if ([key isEqual:@"Clear"]) { query=@""; return; }
     if ([key isEqual:@"Gallery"]) return [self show:@"Gallery"];
     if ([key isEqual:@"CloseGallery"]) return [self show:@"Maps"];
     if ([key isEqual:@"Favorites"]) { favorites = !favorites; return; }
-    if ([key hasPrefix:@"Map."]) { self.map = [key substringFromIndex:4]; _track=0; offset=0; return; }
+    if ([key hasPrefix:@"Map."])
+    {
+        self.map = [key substringFromIndex:4];
+        if ([_map hasPrefix:@"Surf"]) self.profile=@"Surf";
+        if ([_map hasPrefix:@"Bhop"]) self.profile=@"Bhop";
+        _track=0;
+        offset=0;
+        return;
+    }
     if ([key isEqual:@"Bhop"] || [key isEqual:@"Surf"]) { self.profile=key; offset=0; return; }
     if ([key isEqual:@"Track"])
     {
@@ -919,7 +942,7 @@ void Runner()
         else if (value.length < 120 && event.characters.length &&
                  [event.characters rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location==NSNotFound)
             value = [value stringByAppendingString:event.characters];
-        if (event.keyCode!=36) { if (chat) draft=value; else if (rooms) roomQuery=value; else if (settings) settingsQuery=value; else query=value; }
+        if (event.keyCode!=36) { if (chat) draft=value; else if (rooms) roomQuery=value; else if (settings) settingsQuery=value; else { query=value; mapPage=0; } }
         self.needsDisplay=YES;
         return;
     }

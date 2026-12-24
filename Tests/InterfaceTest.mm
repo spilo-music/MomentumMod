@@ -114,6 +114,17 @@ int main(int argc, char **argv)
                 assert([dashboard.page isEqual:@"Maps"]);
             }
         }
+        dashboard.maps = [dashboard.maps arrayByAddingObject:@"BhopMomTrainingBeta"];
+        [dashboard show:@"Maps"];
+        Snapshot(dashboard,nil,@"Maps");
+        click(475,630);
+        Snapshot(dashboard,nil,@"Maps");
+        click(195,300);
+        assert([dashboard.map isEqual:@"BhopMomTrainingBeta"] && [dashboard.profile isEqual:@"Bhop"]);
+        click(360,630);
+        Snapshot(dashboard,nil,@"Maps");
+        click(195,300);
+        assert([dashboard.map isEqual:@"TriggerTests"]);
         [dashboard show:nil];
         hud.level = @"ShaderTest   /   Surf";
         hud.speed = 408;

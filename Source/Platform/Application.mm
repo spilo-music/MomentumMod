@@ -1,3 +1,4 @@
+#import "MapLibrary.hpp"
 #import "../Interface/Bindings.hpp"
 #include "../Graphics/Renderer.hpp"
 #include "../Gameplay/Practice.hpp"
@@ -62,7 +63,7 @@
 
 - (void)loadLevel:(NSString *)name
 {
-    auto path = [NSBundle.mainBundle pathForResource:name ofType:@"bsp"];
+    auto path = MapResource(name,@"bsp");
     if (!path) throw std::runtime_error("Map missing");
     auto world = LoadWorld(path.fileSystemRepresentation);
     [self install:name world:world];
@@ -129,7 +130,7 @@
     menuView.map = name;
     menuView.uploading = NO;
     [menuView show:@"Loading"];
-    NSString *path = [NSBundle.mainBundle pathForResource:name ofType:@"bsp"];
+    NSString *path = MapResource(name,@"bsp");
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
         try
         {
@@ -207,6 +208,8 @@
 {
     if ([menuView.page isEqual:@"Loading"]) return;
     [self syncMenu];
+    if ([item.title hasPrefix:@"Surf"]) menuView.profile = @"Surf";
+    if ([item.title hasPrefix:@"Bhop"]) menuView.profile = @"Bhop";
     [self startMap:item.title];
 }
 
@@ -312,9 +315,9 @@
     auto mapItem = [NSApp.mainMenu addItemWithTitle:@"Maps" action:nil keyEquivalent:@""];
     mapMenu.title = @"Maps";
     mapItem.submenu = mapMenu;
-    for (NSString *name in @[@"TriggerTests",@"CubemapTest",@"ShaderTest"])
+    for (NSString *name in InstalledMaps())
     {
-        if (![NSBundle.mainBundle pathForResource:name ofType:@"bsp"]) continue;
+        if (!MapResource(name,@"bsp")) continue;
         [available addObject:name];
         auto choice = [mapMenu addItemWithTitle:name action:@selector(chooseMap:) keyEquivalent:@""];
         choice.target = self;
@@ -693,7 +696,7 @@
             accumulator -= step;
         }
         camera.position = player.eye();
-        if (player.feet.z < -5000) [self resetPlayer];
+        if (player.feet.z < ([level isEqual:@"TriggerTests"] ? -5000 : -33000)) [self resetPlayer];
     }
     if (now >= nextTitle)
     {

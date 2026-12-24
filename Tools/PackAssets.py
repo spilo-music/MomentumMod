@@ -35,7 +35,7 @@ def texture(data, use_alpha):
     return pack('<4i', width, height, fmt, length) + pixels
 
 
-def build(path, files):
+def build(path, files, imported=False):
     data = path.read_bytes()
 
     def lump(index):
@@ -48,7 +48,10 @@ def build(path, files):
 
     def read(key):
         if key in embedded:
-            return archive.read(embedded[key])
+            info = archive.getinfo(embedded[key])
+            if info.file_size > 64*1024**2:
+                return None
+            return archive.read(info)
         return files[key].read_bytes() if key in files else None
 
     def material(key):
@@ -67,7 +70,13 @@ def build(path, files):
                     image = read(key)
                     if not image:
                         return 0
-                    textures[variant] = (len(textures)+3, texture(image, alpha))
+                    try:
+                        payload = texture(image, alpha)
+                    except ValueError:
+                        if not imported:
+                            raise
+                        return 0
+                    textures[variant] = (len(textures)+3, payload)
                 return textures[variant][0]
             patch = re.search(r'include"?\s+"?([^"\s}]+)', text)
             if not patch:
@@ -80,7 +89,8 @@ def build(path, files):
                  for i in range(0, len(records), 32)]
     models = []
     total = 0
-    for (model, skin), transforms in props(data, lump(35), lump(0)).items():
+    groups = {} if imported else props(data, lump(35), lump(0))
+    for (model, skin), transforms in groups.items():
         if not all(model[:-3]+suffix in files for suffix in ('mdl', 'vvd', 'dx90.vtx')):
             print('Missing', model)
             continue

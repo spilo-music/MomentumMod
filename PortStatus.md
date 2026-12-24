@@ -4,7 +4,7 @@ The reference is the supplied Momentum Mod checkout under `mp/game/momentum` and
 
 ## Playable features
 
-- Load the three test maps, fly freely, switch between bhop and surf, and practice water and ladder movement.
+- Load bundled and locally imported maps, fly freely, switch between bhop and surf, and practice water and ladder movement.
 - Use TriggerTests teleports, filters, movement modifiers and local timing. Save practice positions and replay recent movement.
 - Render BSP faces and displacements using available light samples, VMT base textures, DXT1 and DXT5 images, and planar overlays.
 - Render the first body variation and highest detail mesh from matching MDL, VVD and DX90 VTX files. The loader applies skin selections and placement transforms.
@@ -20,6 +20,7 @@ The reference is the supplied Momentum Mod checkout under `mp/game/momentum` and
 
 | Map | Local result | Limitations |
 | --- | --- | --- |
+| Local ZIP | 12 additional maps load with clear spawn hulls. Seven courses use zone destinations. | No imported props, dedicated Defrag or Sticky Jump physics, or portal rendering. Missing base textures use a grid. |
 | TriggerTests | 56 text overlays from the original atlas | Ten industrial number decals and several development materials are absent. Missing models include the wooden fence, hay target, pistol and grenade. |
 | ShaderTest | 20 BSP material entries and 25 unique texture files with 27 material variants including props. 72 static placements and two dynamic placements. | Props use their initial pose and approximate directional shading. |
 | CubemapTest | 11 BSP material entries resolve to three base textures | Six light fixtures depend on two absent models. Reflections remain unimplemented. |

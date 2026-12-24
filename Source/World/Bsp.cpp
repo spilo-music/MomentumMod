@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <filesystem>
 #include <regex>
 #include <sstream>
 #include <stdexcept>
@@ -47,7 +48,7 @@ struct Section
 struct Map
 {
     std::vector<char> bytes;
-    bool hdr = false;
+    bool hdr = false, wide = false;
 
     explicit Map(const char *path)
     {
@@ -59,9 +60,20 @@ struct Map
         if (!file.seekg(0).read(bytes.data(), length))
             throw std::runtime_error("Cannot read map");
         Section header{bytes.data(), bytes.size()};
-        if (header.read<int>(0) != 0x50534256 || header.read<int>(1) != 20)
-            throw std::runtime_error("Expected VBSP version 20");
+        int version = header.read<int>(1);
+        wide = version==25;
+        if (header.read<int>(0) != 0x50534256 || (version!=20 && version!=21 && !wide))
+            throw std::runtime_error("Expected VBSP 20, 21 or 25");
+        if (wide && (*this)[26].size)
+            throw std::runtime_error("Unsupported wide displacement records");
         hdr = !(*this)[8].size && (*this)[53].size && (*this)[58].size;
+    }
+
+    int edgeVertex(int64_t edge) const
+    {
+        auto edges = (*this)[12];
+        return wide ? edges.read<int>(std::abs(edge),8,edge<0 ? 4 : 0)
+                    : edges.read<uint16_t>(std::abs(edge),4,edge<0 ? 2 : 0);
     }
 
     Section operator[](int index) const
@@ -79,7 +91,7 @@ Vec ParseVector(const std::string &text)
 {
     float x, y, z;
     if (!(std::istringstream(text) >> x >> y >> z))
-        throw std::runtime_error("Invalid entity coordinates");
+        throw std::runtime_error("Invalid entity coordinates [" + text.substr(0,100) + "]");
     return {x, y, z};
 }
 
@@ -124,12 +136,13 @@ Vec Palette(const std::string &name, Vec base)
 void AddFace(World &world, const Map &map, int face, Vec origin)
 {
     auto faces = map[map.hdr ? 58 : 7];
-    int first = faces.read<int>(face, 56, 4);
-    int count = faces.read<short>(face, 56, 8);
-    int texture = faces.read<short>(face, 56, 10);
-    int displacement = faces.read<short>(face, 56, 12);
+    int first = map.wide ? faces.read<int>(face,72,8) : faces.read<int>(face,56,4);
+    int count = map.wide ? faces.read<int>(face,72,12) : faces.read<short>(face,56,8);
+    int texture = map.wide ? faces.read<int>(face,72,16) : faces.read<short>(face,56,10);
+    int displacement = map.wide ? faces.read<int>(face,72,20) : faces.read<short>(face,56,12);
     auto info = map[6];
     int flags = info.read<int>(texture, 72, 64);
+    if (count > 65536) throw std::runtime_error("Invalid face size");
     if (count < 3 || (flags & 0x86)) return;
     int material = info.read<int>(texture, 72, 68);
     int id = map[2].read<int>(material, 32, 12);
@@ -148,9 +161,9 @@ void AddFace(World &world, const Map &map, int face, Vec origin)
         scale = {float(std::max(1,map[2].read<int>(material,32,16))),
                  float(std::max(1,map[2].read<int>(material,32,20)))};
     }
-    int offset = faces.read<int>(face, 56, 20);
-    auto minimum = faces.read<simd_int2>(face, 56, 28);
-    auto size = faces.read<simd_int2>(face, 56, 36);
+    int offset = faces.read<int>(face,map.wide ? 72 : 56,map.wide ? 32 : 20);
+    auto minimum = faces.read<simd_int2>(face,map.wide ? 72 : 56,map.wide ? 40 : 28);
+    auto size = faces.read<simd_int2>(face,map.wide ? 72 : 56,map.wide ? 48 : 36);
     if (size.x < 0 || size.y < 0 || size.x > 4096 || size.y > 4096 ||
         offset < 0 || size_t(offset / 4) + (size.x + 1) * (size.y + 1) > world.lighting.size())
     {
@@ -172,7 +185,7 @@ void AddFace(World &world, const Map &map, int face, Vec origin)
     for (int i = 0; i < count; ++i)
     {
         auto edge = int64_t(map[13].read<int>(int64_t(first) + i));
-        int index = map[12].read<uint16_t>(std::abs(edge), 4, edge < 0 ? 2 : 0);
+        int index = map.edgeVertex(edge);
         corners.push_back(map[3].point(index));
     }
     auto &mesh = world.vertices;
@@ -216,6 +229,7 @@ void AddFace(World &world, const Map &map, int face, Vec origin)
 
 void AddOverlays(World &world, const Map &map)
 {
+    if (map.wide) return;
     auto records = map[45];
     for (size_t i = 0; i < records.size/352; ++i)
     {
@@ -263,7 +277,7 @@ void AddOverlays(World &world, const Map &map)
             for (int k = 0; k < length; ++k)
             {
                 auto edge = int64_t(map[13].read<int>(int64_t(first)+k));
-                auto index = map[12].read<uint16_t>(std::abs(edge),4,edge < 0 ? 2 : 0);
+                auto index = map.edgeVertex(edge);
                 bounds.push_back(map[3].point(index));
                 center += bounds.back();
             }
@@ -307,7 +321,7 @@ void AddOverlays(World &world, const Map &map)
 void AddSolids(Collision &collision, const Map &map, int model, Vec origin)
 {
     std::vector<int> stack{map[14].read<int>(model, 48, 36)};
-    std::vector<bool> visited(map[5].size / 32);
+    std::vector<bool> visited(map[5].size / (map.wide ? 48 : 32));
     std::vector<bool> used(map[18].size / 12);
     while (!stack.empty())
     {
@@ -317,15 +331,15 @@ void AddSolids(Collision &collision, const Map &map, int model, Vec origin)
         {
             if (visited.at(node)) continue;
             visited[node] = true;
-            for (int field : {4,8}) stack.push_back(map[5].read<int>(node,32,field));
+            for (int field : {4,8}) stack.push_back(map[5].read<int>(node,map.wide ? 48 : 32,field));
             continue;
         }
         size_t leaf = -1LL - node;
-        int first = map[10].read<uint16_t>(leaf,32,24);
-        int count = map[10].read<uint16_t>(leaf,32,26);
+        int first = map.wide ? map[10].read<int>(leaf,56,44) : map[10].read<uint16_t>(leaf,32,24);
+        int count = map.wide ? map[10].read<int>(leaf,56,48) : map[10].read<uint16_t>(leaf,32,26);
         for (int j = 0; j < count; ++j)
         {
-            int id = map[17].read<uint16_t>(first+j);
+            int id = map.wide ? map[17].read<int>(first+j) : map[17].read<uint16_t>(first+j);
             if (used.at(id)) continue;
             used[id] = true;
             int contents = map[18].read<int>(id,12,8);
@@ -333,13 +347,13 @@ void AddSolids(Collision &collision, const Map &map, int model, Vec origin)
             if (!water && !(contents & 0x0201400b)) continue;
             int side = map[18].read<int>(id,12);
             int sides = map[18].read<int>(id,12,4);
-            if (side < 0 || sides < 6 || int64_t(side)+sides > int64_t(map[19].size/8))
+            if (side < 0 || sides < 6 || int64_t(side)+sides > int64_t(map[19].size/(map.wide ? 16 : 8)))
                 throw std::runtime_error("Invalid brush");
             Solid solid{};
             solid.ladder = (contents & 0x20000000) != 0;
             for (int k = 0; k < sides; ++k)
             {
-                int plane = map[19].read<uint16_t>(side+k,8);
+                int plane = map.wide ? map[19].read<int>(side+k,16) : map[19].read<uint16_t>(side+k,8);
                 Vec n = map[1].point(plane,20);
                 float distance = map[1].read<float>(plane,20,12) + simd_dot(n, origin);
                 solid.planes.push_back({n,distance});
@@ -364,16 +378,17 @@ void ReadLogic(Logic &logic, const Map &map, const Entity &e)
     if (type == "point_template") logic.templates[name] = e.get("Template01");
     if (!type.starts_with("trigger_") && type != "info_landmark" &&
         type != "info_target" && type != "info_teleport_destination") return;
-    Target anchor{ParseVector(e.get("origin")), ParseVector(e.get("angles","0 0 0")).y};
+    Target anchor{ParseVector(e.get("origin","0 0 0")), ParseVector(e.get("angles","0 0 0")).y};
     if (!name.empty()) logic.targets[name] = anchor;
-    if (!type.starts_with("trigger_") || e.number("StartDisabled")) return;
+    if (!type.starts_with("trigger_") || e.number("StartDisabled",e.number("startdisabled"))) return;
 
+    if (!e.get("model").starts_with("*")) return;
     Trigger z;
     z.anchor = anchor;
     z.kind = type.substr(type.starts_with("trigger_momentum_") ? 17 : 8);
     z.model = std::stoi(e.get("model").substr(1));
     AddSolids(z.volume,map,z.model,anchor.origin);
-    if (z.volume.solids.empty()) throw std::runtime_error("Empty trigger volume");
+    if (z.volume.solids.empty()) return;
     z.track = e.number("track_number",-1);
     z.flags = e.number("spawnflags");
     z.zone = e.number("zone_number");
@@ -389,11 +404,11 @@ void ReadLogic(Logic &logic, const Map &map, const Entity &e)
                bool(e.number("DisableGravity"))};
     if (z.kind == "setspeed")
     {
-        float angle = ParseVector(e.get("Direction")).y * float(M_PI / 180);
-        float speed = std::stof(e.get("HorizontalSpeedAmount"));
-        z.speed = Vec{cosf(angle)*speed,sinf(angle)*speed,std::stof(e.get("VerticalSpeedAmount"))};
-        z.keepHorizontal = e.number("KeepHorizontalSpeed");
-        z.keepVertical = e.number("KeepVerticalSpeed");
+        float angle = ParseVector(e.get("Direction",e.get("HorizontalSpeedAngle","0 0 0"))).y * float(M_PI / 180);
+        float speed = std::stof(e.get("HorizontalSpeedAmount",e.get("HorizontalSpeed","0")));
+        z.speed = Vec{cosf(angle)*speed,sinf(angle)*speed,std::stof(e.get("VerticalSpeedAmount",e.get("VerticalSpeed","0")))};
+        z.keepHorizontal = e.number("KeepHorizontalSpeed",e.number("HorizontalSpeedMode")==4);
+        z.keepVertical = e.number("KeepVerticalSpeed",e.number("VerticalSpeedMode")==4);
     }
     for (auto line : e.outputs)
     {
@@ -420,7 +435,7 @@ void AddModel(World &world, const Map &map, int model, Vec origin)
 {
     int first = map[14].read<int>(model, 48, 40);
     int count = map[14].read<int>(model, 48, 44);
-    if (first < 0 || count < 0 || int64_t(first) + count > int64_t(map[map.hdr ? 58 : 7].size / 56))
+    if (first < 0 || count < 0 || int64_t(first) + count > int64_t(map[map.hdr ? 58 : 7].size / (map.wide ? 72 : 56)))
         throw std::runtime_error("Invalid model");
     for (int i = 0; i < count; ++i) AddFace(world, map, first + i, origin);
 }
@@ -442,23 +457,26 @@ World LoadWorld(const char *path)
     AddSolids(world.collision, map, 0, {});
     std::string entities = map[0].string(0);
     std::regex block("\\{[^{}]*\\}");
-    bool found = false;
+    bool found = false, primary = false;
     for (std::sregex_iterator it(entities.begin(), entities.end(), block), end; it != end; ++it)
     {
         Entity entity(it->str());
         ReadLogic(world.logic,map,entity);
         auto type = entity.get("classname");
-        if (type == "info_player_start" || type == "info_teleport_destination")
+        bool team = type=="info_player_counterterrorist" || type=="info_player_terrorist";
+        if (type == "info_player_start" || type == "info_teleport_destination" || team)
         {
             Destination point;
-            point.position = ParseVector(entity.get("origin")) + Vec{0,0,64};
-            point.yaw = ParseVector(entity.get("angles")).y;
-            if (type == "info_player_start")
+            point.position = ParseVector(entity.get("origin","0 0 0")) + Vec{0,0,64};
+            point.yaw = ParseVector(entity.get("angles","0 0 0")).y;
+            bool mainStart = entity.number("spawnflags") & 1;
+            if ((type=="info_player_start" && (!primary || mainStart)) || (team && !found))
             {
+                primary = !team;
                 world.spawn = point;
                 found = true;
             }
-            else world.destinations.push_back(point);
+            else if (!team) world.destinations.push_back(point);
         }
         if (type == "func_brush" || type == "func_rotating")
         {
@@ -466,12 +484,20 @@ World LoadWorld(const char *path)
             if (model.starts_with("*"))
             {
                 int index = std::stoi(model.substr(1));
-                Vec origin = ParseVector(entity.get("origin"));
+                Vec origin = ParseVector(entity.get("origin","0 0 0"));
                 AddModel(world, map, index, origin);
                 if (entity.get("Solidity") != "1" && entity.get("StartDisabled") != "1")
                     AddSolids(world.collision, map, index, origin);
             }
         }
+    }
+    std::ifstream start(std::filesystem::path(path).replace_extension(".start"));
+    std::string destination;
+    if (std::getline(start,destination) && world.logic.targets.contains(destination))
+    {
+        const auto &target = world.logic.targets.at(destination);
+        world.spawn = {target.origin + Vec{0,0,64},target.yaw};
+        found = true;
     }
     if (!found || world.vertices.empty() || world.lighting.empty())
         throw std::runtime_error("Expected a lit map with a player start");

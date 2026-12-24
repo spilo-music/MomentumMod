@@ -1,6 +1,6 @@
 # Momentum
 
-A native macOS movement prototype for the three supplied Momentum Mod test maps. The app builds for Intel and Apple Silicon and renders with Metal. It does not require the Source runtime, Wine or Rosetta.
+A native macOS movement prototype for Momentum Mod test maps and imported local courses. The app builds for Intel and Apple Silicon and renders with Metal. It does not require the Source runtime, Wine or Rosetta.
 
 ## Build and launch
 
@@ -29,7 +29,31 @@ In a logged-in desktop session the build captures map previews and runs the AppK
 
 ## Maps and practice
 
-Press M to select TriggerTests, CubemapTest or ShaderTest when installed. Press H to toggle the HUD. K saves a practice state for the current map, L restores it, and [ or ] cycles saved states. P plays back up to 90 seconds of movement. Space pauses playback and the arrow keys seek five seconds. During replay, click or drag the timeline to seek. Brackets step one recorded tick at a time. With the Panorama package, use the bottom bar to jump to the beginning, move between chapter markers or select a specific tick. Escape exits replay. The numbered practice shortcuts 1–5 apply to TriggerTests.
+Press M to browse installed maps. Use Next and Prev or search by name. Selecting a Surf or Bhop course sets the corresponding movement profile.
+
+### Import local courses
+
+From the repository root, import a trusted ZIP containing `maps/*.bsp` and optional `maps/zones/online/*.json`. Restart Momentum to refresh the library.
+
+```sh
+Library="$HOME/Library/Application Support/Momentum/Maps"
+python3 -B Tools/ImportMaps.py "$HOME/Downloads/maps.zip" "$Library"
+```
+
+The importer writes optimized local BSP copies and texture packs. It skips bundled names and replaces matching imports. Keep the original ZIP. The first main checkpoint can supply the spawn destination. Other online zones do not drive local timing. To create a preview, set `MomentumMap=SurfBoreas` and `MomentumCapture="$Library/SurfBoreas.png"` when running the executable as shown below.
+
+The four training maps start at a lesson destination to bypass their scripted waiting rooms. Use N and Shift+N to cycle forward and backward through map destinations.
+
+To check geometry, player clearance and the distance to the floor, run the map test after importing.
+
+```sh
+clang++ -O1 -std=c++20 Tests/MapTest.cpp Source/World/{Bsp,Assets}.cpp Source/Physics/Collision.cpp -o /tmp/MapTest
+/tmp/MapTest "$Library"/*.bsp
+```
+
+### Practice controls
+
+Press H to toggle the HUD. K saves a practice state for the current map, L restores it, and [ or ] cycles saved states. P plays back up to 90 seconds of movement. Space pauses playback and the arrow keys seek five seconds. During replay, click or drag the timeline to seek. Brackets step one recorded tick at a time. With the Panorama package, use the bottom bar to jump to the beginning, move between chapter markers or select a specific tick. Escape exits replay. The numbered practice shortcuts 1–5 apply to TriggerTests.
 
 ## Movement
 
@@ -75,7 +99,7 @@ The title shows track, stage and elapsed simulation time. Start zones arm the ti
 
 ## Scope
 
-The loader reads uncompressed VBSP 20 sections. Swept hull tests cover static solid brushes, player clips and displacement triangles. Brush entities stay at their initial transforms. The procedural grid marks surfaces without a resolved base texture. The trigger system handles the map’s player-facing movement rules, including name filters, speed changes, movement restrictions and slide flags. It uses the public 0.8.7 teleport mode defaults. Weapon templates track spawn and removal events only. There is no playable weapon system, Source scripting engine or dynamic prop simulation. Timing is local, with no leaderboard submission.
+The importer decompresses LZMA sections for VBSP 20, 21 and 25. Version 25 overlays and displacement surfaces are unsupported. Imported levels omit prop models. Swept hull tests cover static solid brushes, player clips and displacement triangles. Brush entities stay at their initial transforms. The procedural grid marks surfaces without a resolved base texture. The trigger system handles the map’s player-facing movement rules, including name filters, speed changes, movement restrictions and slide flags. It uses the public 0.8.7 teleport mode defaults. Weapon templates track spawn and removal events only. There is no playable weapon system, Source scripting engine or dynamic prop simulation. Timing is local, with no leaderboard submission.
 
 ## Verify a frame
 

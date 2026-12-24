@@ -4,6 +4,41 @@
 #include <cmath>
 #include <cstdio>
 
+Solid Box(Vec low, Vec high)
+{
+    Solid result{low,high,{}};
+    for (int i = 0; i < 3; ++i)
+    {
+        Vec n{};
+        n[i] = 1;
+        result.planes.push_back({n,high[i]});
+        result.planes.push_back({-n,-low[i]});
+    }
+    return result;
+}
+
+void TestSteps()
+{
+    Collision world;
+    world.solids.push_back(Box(Vec{-500,-500,-50},Vec{500,500,0}));
+    world.solids.push_back(Box(Vec{50,-500,0},Vec{200,500,18}));
+    world.solids.push_back(Box(Vec{164,-500,18},Vec{165,500,90}));
+    Player p{Vec{0,0,.03125f},Vec{260,0,0},true};
+    for (int i = 0; i < 80; ++i) p.tick(world, Mode::Bhop, {Vec{1,0,0}});
+    assert(p.feet.x > 147.9f && p.feet.x < 148 && p.feet.z >= 18 && p.grounded);
+    p.tick(world, Mode::Bhop, {Vec{},false,true});
+    assert(p.crouched);
+    world.solids.push_back(Box(Vec{110,-50,70},Vec{164,50,100}));
+    p.tick(world, Mode::Bhop, {});
+    assert(p.crouched);
+    world.solids.pop_back();
+    p.tick(world, Mode::Bhop, {});
+    assert(!p.crouched);
+    Player fast{Vec{0,0,20},Vec{50000,0,0}};
+    fast.tick(world, Mode::Bhop, {});
+    assert(fast.feet.x < 148 && fast.feet.x > 147 && fast.velocity.x == 0);
+}
+
 void TestCollision(const Collision &world)
 {
     Vec start{-352,608,1260};
@@ -68,6 +103,7 @@ int main(int argc, char **argv)
     assert(world.vertices.size() > 9000 && world.vertices.size() % 3 == 0);
     for (auto v : world.vertices)
         assert(std::isfinite(simd_length(v.position)));
+    TestSteps();
     TestCollision(world.collision);
     TestBhop(world.collision);
     TestSurf(world.collision);

@@ -1,16 +1,23 @@
 #include "../Graphics/Renderer.hpp"
+#include "../Physics/Movement.hpp"
 #include <algorithm>
 #include <array>
 #include <memory>
 
-@interface FlightView : MTKView <NSWindowDelegate>
+@interface GameView : MTKView <NSWindowDelegate>
 - (void)prepare;
 @end
 
-@implementation FlightView
+@implementation GameView
 {
     std::unique_ptr<Renderer> renderer;
     Camera camera;
+    Collision collision;
+    Player player;
+    Mode mode;
+    double accumulator, nextTitle;
+    int practice;
+    bool flying, waiting, jumpPressed;
     std::vector<Camera> locations;
     size_t location;
     std::array<bool, 128> keys;
@@ -32,7 +39,7 @@
     addLocation(world.spawn);
     for (auto point : world.destinations)
         if (simd_distance(point.position, world.spawn.position) > 32) addLocation(point);
-    camera = locations.front();
+    collision = std::move(world.collision);
     self.depthStencilPixelFormat = MTLPixelFormatDepth32Float;
     self.clearColor = MTLClearColorMake(.54, .69, .79, 1);
     self.preferredFramesPerSecond = 120;
@@ -40,8 +47,9 @@
     if (capture)
     {
         auto index = NSProcessInfo.processInfo.environment[@"MomentumLocation"].integerValue;
-        camera = locations.at(size_t(index));
+        location = size_t(index);
     }
+    [self resetPlayer];
     self.framebufferOnly = !capture;
     self.window.delegate = self;
     [self.window makeFirstResponder:self];
@@ -62,8 +70,61 @@
     }
     keys.fill(false);
     self.window.acceptsMouseMovedEvents = enabled;
-    self.window.title = enabled ? @"Momentum  ·  TriggerTests     |     WASD   Move     Q / E   Down / Up     Tab   Next     Shift   Fast     R   Reset     Esc   Release"
-                                : @"Momentum  ·  TriggerTests     |     Click to fly     ·     WASD + Mouse     ·     Tab   Next area";
+    jumpPressed = false;
+    [self updateTitle];
+}
+
+- (void)updateTitle
+{
+    NSString *profile = flying ? @"Fly" : mode == Mode::Bhop ? @"Bhop" : @"Surf";
+    NSString *state = flying ? @"Q / E   Down / Up" : waiting ? @"Hold D to launch" :
+        player.surfing ? @"On ramp" : player.grounded ? @"Ground" : @"Air";
+    NSString *hint = captured ? @"R   Retry     V   Fly     Esc   Release" : @"Click to look     1   Bhop     2   Surf     Tab   Area";
+    self.window.title = [NSString stringWithFormat:@"Momentum   /   %@     ·     %.0f u/s     ·     %@     |     %@",
+                         profile, player.speed(), state, hint];
+}
+
+- (void)resetPlayer
+{
+    flying = false;
+    waiting = practice == 2;
+    jumpPressed = false;
+    accumulator = 0;
+    camera = locations.at(location);
+    player = Player{camera.position - Vec{0,0,64}};
+    if (practice == 1)
+    {
+        player.feet = Vec{6230,-3800,290};
+        camera.yaw = 0;
+        camera.pitch = 0;
+    }
+    if (practice == 2)
+    {
+        player.feet = Vec{1110,-3860,-935};
+        camera.yaw = float(M_PI_2);
+        camera.pitch = -.28f;
+    }
+    camera.position = player.eye();
+    [self updateTitle];
+}
+
+- (void)toggleFlight
+{
+    if (flying)
+    {
+        Vec feet = camera.position - Vec{0,0,64};
+        if (collision.sweep(feet,Vec{}).inside)
+        {
+            [self resetPlayer];
+            return;
+        }
+        player = Player{feet};
+    }
+    else player.velocity = Vec{};
+    flying = !flying;
+    waiting = false;
+    accumulator = 0;
+    [self updateTitle];
 }
 
 - (void)windowDidResignKey:(NSNotification *)note { [self setFlight:NO]; }
@@ -80,15 +141,34 @@
 
 - (void)keyDown:(NSEvent *)event
 {
-    if (event.keyCode == 53) [self setFlight:NO];
-    else if (event.keyCode == 15 || event.keyCode == 48)
+    if (event.isARepeat) return;
+    switch (event.keyCode)
     {
-        if (event.isARepeat) return;
-        size_t step = (event.modifierFlags & NSEventModifierFlagShift) ? locations.size() - 1 : 1;
-        location = event.keyCode == 15 ? 0 : (location + step) % locations.size();
-        camera = locations[location];
+        case 53: [self setFlight:NO]; return;
+        case 9: [self toggleFlight]; return;
+        case 15: [self resetPlayer]; return;
+        case 18:
+        case 19:
+            practice = event.keyCode == 18 ? 1 : 2;
+            mode = practice == 1 ? Mode::Bhop : Mode::Surf;
+            [self resetPlayer];
+            return;
+        case 11:
+            mode = mode == Mode::Bhop ? Mode::Surf : Mode::Bhop;
+            accumulator = 0;
+            [self updateTitle];
+            return;
+        case 48:
+        {
+            size_t step = (event.modifierFlags & NSEventModifierFlagShift) ? locations.size() - 1 : 1;
+            location = (location + step) % locations.size();
+            practice = 0;
+            [self resetPlayer];
+            return;
+        }
+        case 49: jumpPressed = !flying; break;
     }
-    else if (event.keyCode < keys.size()) keys[event.keyCode] = true;
+    if (event.keyCode < keys.size()) keys[event.keyCode] = true;
 }
 
 - (void)keyUp:(NSEvent *)event
@@ -100,13 +180,44 @@
 {
     if (!renderer) return;
     double now = CACurrentMediaTime();
-    float delta = std::min(now - last, .05);
+    double delta = last ? std::clamp(now-last,0.,.25) : 0;
     last = now;
-    Vec direction = camera.forward() * float(keys[13] - keys[1])
-                  + camera.right() * float(keys[2] - keys[0])
-                  + Vec{0,0,float((keys[14] || keys[49]) - keys[12])};
-    float speed = (NSEvent.modifierFlags & NSEventModifierFlagShift) ? 1600 : 360;
-    if (simd_length(direction) > 0) camera.position += simd_normalize(direction) * speed * delta;
+    float forward = float(keys[13] - keys[1]);
+    float side = float(keys[2] - keys[0]);
+    bool shift = NSEvent.modifierFlags & NSEventModifierFlagShift;
+    if (flying)
+    {
+        Vec direction = camera.forward() * forward + camera.right() * side
+                      + Vec{0,0,float((keys[14] || keys[49]) - keys[12])};
+        float speed = shift ? 1600 : 360;
+        if (simd_length(direction) > 0) camera.position += simd_normalize(direction) * speed * float(delta);
+    }
+    else if (!capture && self.window.isKeyWindow)
+    {
+        if (waiting && (side || forward || jumpPressed))
+        {
+            player.velocity = Vec{0,400,0};
+            waiting = false;
+        }
+        Vec heading{cosf(camera.yaw),sinf(camera.yaw),0};
+        Controls input{heading * forward + camera.right() * side, keys[49], keys[8], shift};
+        if (!waiting) accumulator += delta;
+        double step = Player::interval(mode);
+        while (accumulator >= step)
+        {
+            input.jump = keys[49] || jumpPressed;
+            player.tick(collision,mode,input);
+            jumpPressed = false;
+            accumulator -= step;
+        }
+        camera.position = player.eye();
+        if (player.feet.z < -5000) [self resetPlayer];
+    }
+    if (now >= nextTitle)
+    {
+        [self updateTitle];
+        nextTitle = now + .1;
+    }
     renderer->draw(self, camera, capture);
 }
 @end
@@ -131,7 +242,7 @@ int main()
         {
             auto device = MTLCreateSystemDefaultDevice();
             if (!device) throw std::runtime_error("Metal device unavailable");
-            auto view = [[FlightView alloc] initWithFrame:bounds device:device];
+            auto view = [[GameView alloc] initWithFrame:bounds device:device];
             window.contentView = view;
             [view prepare];
         }

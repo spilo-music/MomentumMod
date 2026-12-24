@@ -1,3 +1,4 @@
+#import "../Panorama/Runtime.hpp"
 #import "Navigation.hpp"
 #import "Bindings.hpp"
 #include <initializer_list>
@@ -94,6 +95,7 @@ void Runner()
     NSString *hover, *query, *draft, *section;
     BOOL favorites, editing, browsing, hosting;
     Lobby *lobby;
+    PanelRuntime *panels;
     NSInteger offset, binding, sortIndex;
     BOOL collapsed, detailed, completed;
     NSString *drag, *parent, *returnPage, *settingsQuery, *roomQuery;
@@ -108,6 +110,7 @@ void Runner()
         section = @"Game";
         images = [NSMutableDictionary dictionary];
         lobby = [Lobby new];
+        panels = [PanelRuntime new];
         lobby.alias = [NSString stringWithFormat:@"Runner %04d",arc4random_uniform(10000)];
         lobby.status = @"Offline";
         __weak Dashboard *weak = self;
@@ -215,30 +218,39 @@ void Runner()
     Box(1280-rail,bar,rail,720-bar,Ink(0x040608,.72),0);
     [self nav:@"Root" icon:@"forward.fill" x:0 y:0 width:203 text:@"Momentum"];
     CGFloat x=203;
-    NSDictionary *items=@{@"PlayButton":@[@"Maps",@"play.fill",@"Play",@110],
-                          @"LearnButton":@[@"Learn",@"book.fill",@"Learn",@124],
-                          @"SettingsButton":@[@"Settings",@"gearshape.fill",@"Settings",@155]};
-    for (NSString *identifier in Navigation::Configuration()[@"Navigation"])
+    NSDictionary *icons=@{@"Maps":@"play.circle.fill",@"Learn":@"book.fill",@"Settings":@"gearshape.fill",
+                          @"Lobby":@"person.2.fill",@"Updates":@"newspaper.fill"};
+    NSArray *top=panels.navigation[@"top"] ?: @[@{@"action":@"Maps"},@{@"action":@"Learn"},@{@"action":@"Settings"}];
+    for (NSDictionary *item in top)
     {
-        NSArray *item = items[identifier];
-        if (!item) continue;
-        CGFloat width = [item[3] doubleValue];
-        [self nav:item[0] icon:item[1] x:x y:0 width:width text:item[2]];
-        x += width;
+        NSString *action=item[@"action"];
+        CGFloat size=[item[@"size"] doubleValue] ?: bar;
+        targets[action]=[NSValue valueWithRect:NSMakeRect(x,0,size,bar)];
+        BOOL selected=[_page isEqual:action] || [hover isEqual:action];
+        if (selected)
+        {
+            Box(x,0,size,bar,Ink(0xffffff,.18),0);
+            Box(x,bar-3,size,3,Accent(),0);
+        }
+        Navigation::Icon(icons[action],x+size/2,bar/2,size-2*([item[@"padding"] doubleValue] ?: 12),selected ? Accent() : Light());
+        x+=size;
     }
+    NSDictionary *labels=@{@"Maps":@"Play",@"Learn":@"Learn",@"Settings":@"Settings"};
+    Navigation::Heading(labels[hover ?: @""] ?: labels[_page] ?: @"",x+19,12,22,360,Light());
     if (_playing) [self nav:@"Resume" icon:@"arrow.uturn.left" x:877 y:0 width:132 text:@"Resume"];
     [self nav:@"Profile" icon:@"person.crop.circle" x:1010 y:0 width:155 text:@"Runner"];
     [self nav:@"QuitPrompt" icon:@"power" x:1226 y:0 width:54 text:nil];
     CGFloat y=bar+11;
-    NSDictionary *drawers=@{@"LobbyButton":@[@"Lobby",@"person.2.fill"],
-                            @"ChangelogButton":@[@"Updates",@"newspaper.fill"],
-                            @"ProfileButton":@[@"Account",@"person.fill"]};
-    for (NSString *identifier in Navigation::Configuration()[@"Drawer"])
+    NSArray *side=panels.navigation[@"side"] ?: @[@{@"action":@"Lobby"},@{@"action":@"Updates"}];
+    for (NSDictionary *item in side)
     {
-        NSArray *item=drawers[identifier];
-        if (!item) continue;
-        [self nav:item[0] icon:item[1] x:1280-rail y:y width:rail text:nil];
-        y+=49;
+        NSString *action=item[@"action"];
+        CGFloat height=[item[@"size"] doubleValue] ?: rail;
+        BOOL over=[hover isEqual:action] || [_page isEqual:action];
+        targets[action]=[NSValue valueWithRect:NSMakeRect(1280-rail,y,rail,height)];
+        if (over) Box(1280-rail,y,rail,height,Ink(0xffffff,.16),0);
+        Navigation::Icon(icons[action],1280-rail/2,y+height/2,height-2*([item[@"padding"] doubleValue] ?: 3),over ? Accent() : Light());
+        y+=height;
     }
     if (lobby.invitation) Box(1266,72,9,9,Accent(),5);
     NSString *tip = @{@"Lobby":@"Nearby lobby",@"Account":@"Local profile",@"Updates":@"What’s new",
@@ -436,6 +448,31 @@ void Runner()
 {
     Navigation::Fade(NSMakeRect(0,0,1280,212),Ink(0,.87),Ink(0,0),90);
     Navigation::Fade(NSMakeRect(0,504,1280,216),Ink(0,0),Ink(0,.95),90);
+    NSDictionary *elements = [panels loading:_map mode:_profile uploading:_uploading];
+    if (elements[@"MapName"] && elements[@"ProgressBar"])
+    {
+        for (NSDictionary *panel in elements.allValues)
+        {
+            auto style=panel[@"style"];
+            CGFloat x=[panel[@"x"] doubleValue]/1.5, y=[panel[@"y"] doubleValue]/1.5;
+            CGFloat width=[panel[@"w"] doubleValue]/1.5, height=[panel[@"h"] doubleValue]/1.5;
+            if ([panel[@"type"] isEqual:@"ProgressBar"])
+            {
+                Box(x,y,width,height,Ink(0x333333),0);
+                Box(x,y,width*(_uploading ? .75 : .25),height,Ink(Navigation::Color(@"blue")),0);
+            }
+            if (![panel[@"type"] isEqual:@"Label"]) continue;
+            CGFloat size=[style[@"font-size"] doubleValue]/1.5;
+            NSString *text=panel[@"text"];
+            if ([style[@"text-transform"] isEqual:@"uppercase"]) text=text.uppercaseString;
+            BOOL right=[style[@"text-align"] isEqual:@"right"] || [style[@"horizontal-align"] isEqual:@"right"];
+            BOOL center=[style[@"horizontal-align"] isEqual:@"center"];
+            if (!right && !center) Navigation::Heading(text,x,y,size,width,Light());
+            else Text(text,x,y,size,Light(),width,right ? NSFontWeightBold : NSFontWeightMedium,
+                      right ? NSTextAlignmentRight : NSTextAlignmentCenter);
+        }
+        return;
+    }
     Navigation::Heading(_map,32,20,46,850,Light());
     Text(@"Momentum Mod    /    Test maps",35,88,21,Light());
     Text(_profile.uppercaseString,922,31,34,Light(),324,NSFontWeightHeavy,NSTextAlignmentRight);

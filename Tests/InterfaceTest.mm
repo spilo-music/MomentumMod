@@ -1,3 +1,4 @@
+#import "../Source/Panorama/Runtime.hpp"
 #import "../Source/Interface/Dashboard.hpp"
 #import "../Source/Platform/Overlay.hpp"
 #include <cassert>
@@ -20,6 +21,23 @@ int main(int argc, char **argv)
     @autoreleasepool
     {
         [NSApplication sharedApplication];
+        if ([NSBundle.mainBundle pathForResource:@"Panels" ofType:@"json"])
+        {
+            auto runtime = [PanelRuntime new];
+            assert(runtime.layoutCount>=134);
+            NSArray *top=runtime.navigation[@"top"];
+            assert(top.count==3 && [top.firstObject[@"action"] isEqual:@"Maps"]);
+            auto map = [runtime loading:@"TriggerTests" mode:@"Bhop" uploading:NO];
+            assert([map[@"MapName"][@"text"] isEqual:@"TriggerTests"]);
+            assert(map[@"BonusesCount"] && !map[@"BonusCount"]);
+            assert([map[@"MapName"][@"x"] doubleValue]==48);
+            assert([map[@"ProgressBar"][@"y"] doubleValue]==1060);
+            assert([map[@"GameModeTip"][@"h"] doubleValue]>0);
+            auto next = [runtime loading:@"ShaderTest" mode:@"Surf" uploading:YES];
+            assert([next[@"MapName"][@"text"] isEqual:@"ShaderTest"]);
+            assert(!next[@"BonusesCount"] && [next[@"PercentText"][@"text"] isEqual:@"2 / 2"]);
+            NSLog(@"Panorama XML, style and event tests passed");
+        }
         NSRect bounds = NSMakeRect(0,0,1280,720);
         auto window = [[NSWindow alloc] initWithContentRect:bounds styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
         auto hud = [[Overlay alloc] initWithFrame:bounds];

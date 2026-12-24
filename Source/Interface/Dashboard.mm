@@ -14,7 +14,7 @@ NSColor *Ink(int rgb, CGFloat alpha = 1)
 
 NSColor *Light() { return Ink(0xf4f8fc); }
 NSColor *Mute() { return Ink(0xa6bac8); }
-NSColor *Accent() { return Ink(0x71f0ff); }
+NSColor *Accent() { return Ink(Navigation::Color(@"light-blue")); }
 NSColor *Panel() { return Ink(0x06080b,.81); }
 NSUserDefaults *Prefs() { return NSUserDefaults.standardUserDefaults; }
 
@@ -195,7 +195,7 @@ void Runner()
     BOOL active = [action isEqual:_page] || ([action isEqual:@"Root"] && [_page isEqual:@"Home"]);
     BOOL over = [hover isEqual:action];
     BOOL rail = w<50;
-    CGFloat height = rail ? 48 : 54;
+    CGFloat height = rail ? 48 : Navigation::Dimension(@"topnav-height");
     targets[action] = [NSValue valueWithRect:NSMakeRect(x,y,w,height)];
     if (active || over)
     {
@@ -209,18 +209,37 @@ void Runner()
 
 - (void)navigation
 {
-    Box(0,0,1280,54,Ink(0x040608,.76),0);
-    Box(1244,54,36,666,Ink(0x040608,.72),0);
+    CGFloat bar=Navigation::Dimension(@"topnav-height");
+    CGFloat rail=Navigation::Dimension(@"rightnav-width");
+    Box(0,0,1280,bar,Ink(0x040608,.76),0);
+    Box(1280-rail,bar,rail,720-bar,Ink(0x040608,.72),0);
     [self nav:@"Root" icon:@"forward.fill" x:0 y:0 width:203 text:@"Momentum"];
-    [self nav:@"Maps" icon:@"play.fill" x:203 y:0 width:110 text:@"Play"];
-    [self nav:@"Learn" icon:@"book.fill" x:313 y:0 width:124 text:@"Learn"];
-    [self nav:@"Settings" icon:@"gearshape.fill" x:437 y:0 width:155 text:@"Settings"];
+    CGFloat x=203;
+    NSDictionary *items=@{@"PlayButton":@[@"Maps",@"play.fill",@"Play",@110],
+                          @"LearnButton":@[@"Learn",@"book.fill",@"Learn",@124],
+                          @"SettingsButton":@[@"Settings",@"gearshape.fill",@"Settings",@155]};
+    for (NSString *identifier in Navigation::Configuration()[@"Navigation"])
+    {
+        NSArray *item = items[identifier];
+        if (!item) continue;
+        CGFloat width = [item[3] doubleValue];
+        [self nav:item[0] icon:item[1] x:x y:0 width:width text:item[2]];
+        x += width;
+    }
     if (_playing) [self nav:@"Resume" icon:@"arrow.uturn.left" x:877 y:0 width:132 text:@"Resume"];
     [self nav:@"Profile" icon:@"person.crop.circle" x:1010 y:0 width:155 text:@"Runner"];
     [self nav:@"QuitPrompt" icon:@"power" x:1226 y:0 width:54 text:nil];
-    [self nav:@"Lobby" icon:@"person.2.fill" x:1244 y:65 width:36 text:nil];
-    [self nav:@"Account" icon:@"person.fill" x:1244 y:114 width:36 text:nil];
-    [self nav:@"Updates" icon:@"newspaper.fill" x:1244 y:163 width:36 text:nil];
+    CGFloat y=bar+11;
+    NSDictionary *drawers=@{@"LobbyButton":@[@"Lobby",@"person.2.fill"],
+                            @"ChangelogButton":@[@"Updates",@"newspaper.fill"],
+                            @"ProfileButton":@[@"Account",@"person.fill"]};
+    for (NSString *identifier in Navigation::Configuration()[@"Drawer"])
+    {
+        NSArray *item=drawers[identifier];
+        if (!item) continue;
+        [self nav:item[0] icon:item[1] x:1280-rail y:y width:rail text:nil];
+        y+=49;
+    }
     if (lobby.invitation) Box(1266,72,9,9,Accent(),5);
     NSString *tip = @{@"Lobby":@"Nearby lobby",@"Account":@"Local profile",@"Updates":@"What’s new",
                       @"QuitPrompt":_playing ? @"Leave map" : @"Quit game"}[hover ?: @""];
@@ -289,7 +308,8 @@ void Runner()
 
 - (void)profilePage
 {
-    Box(730,56,514,664,Panel(),0);
+    CGFloat drawer = Navigation::Dimension(@"drawer-width");
+    Box(1280-Navigation::Dimension(@"rightnav-width")-drawer,56,drawer,664,Panel(),0);
     Navigation::Heading(@"Local profile",759,91,29,400,Light());
     Navigation::Icon(@"person.crop.circle",807,205,98,Accent());
     Text(@"Runner",882,171,29,Light());
@@ -379,7 +399,7 @@ void Runner()
         NSString *action = [@"Map." stringByAppendingString:name];
         targets[action] = [NSValue valueWithRect:NSMakeRect(40,y,438,107)];
         BOOL on = [name isEqual:_map];
-        Box(40,y,498,107,on ? Ink(0x1896d3,.42) : Ink(0xffffff,[hover isEqual:action] ? .21 : .08));
+        Box(40,y,498,107,on ? Ink(Navigation::Color(@"blue"),.42) : Ink(0xffffff,[hover isEqual:action] ? .21 : .08));
         [self preview:name rect:NSMakeRect(40,y,173,107)];
         if (on) Box(40,y,4,107,Accent());
         Text(name,233,y+18,21,Light(),241,NSFontWeightBold);
@@ -424,7 +444,7 @@ void Runner()
     Text(_uploading ? @"Preparing Metal buffers" : @"Reading map geometry and textures",31,664,18,Light());
     Text(_uploading ? @"2 / 2" : @"1 / 2",1095,664,18,Light(),150,NSFontWeightBold,NSTextAlignmentRight);
     Box(0,706,1280,14,Ink(0x333333),0);
-    Box(0,706,_uploading ? 960 : 320,14,Ink(0x1896d3),0);
+    Box(0,706,_uploading ? 960 : 320,14,Ink(Navigation::Color(@"blue")),0);
     Box(250*fmod(CACurrentMediaTime(),1.),706,70,14,Accent(),0);
 }
 
@@ -559,7 +579,7 @@ void Runner()
             Text([NSString stringWithFormat:@"Stage %ld",long(i+1)],233,top+4,15,Light());
             Text(Time(seconds),439,top+4,15,Light());
             Text(compare ? Time([prior[i] doubleValue]) : @"—",654,top+4,15,Mute());
-            if (compare) Text([NSString stringWithFormat:@"%+.3f",delta],896,top+4,15,delta<=0 ? Accent() : Ink(0xff6a6a));
+            if (compare) Text([NSString stringWithFormat:@"%+.3f",delta],896,top+4,15,delta<=0 ? Accent() : Ink(Navigation::Color(@"red")));
         }
         else
         {
@@ -567,7 +587,7 @@ void Runner()
             if (compare)
             {
                 NSPoint to=NSMakePoint(x+step,429+sum*62/peak);
-                NSColor *color=sum<=0 ? Accent() : Ink(0xff6a6a);
+                NSColor *color=sum<=0 ? Accent() : Ink(Navigation::Color(@"red"));
                 [color setStroke];
                 auto line = [NSBezierPath bezierPath];
                 line.lineWidth=3;
@@ -581,7 +601,7 @@ void Runner()
             else
             {
                 CGFloat h=121*seconds/peak;
-                Box(x+2,501-h,step-10,h,Ink(0x1896d3,.72));
+                Box(x+2,501-h,step-10,h,Ink(Navigation::Color(@"blue"),.72));
                 Text([NSString stringWithFormat:@"%.3f",seconds],x+4,477-h,15,Light());
             }
             Text([NSString stringWithFormat:@"Stage %ld",long(i+1)],x,513,15,Mute(),step-6,NSFontWeightMedium,NSTextAlignmentCenter);
@@ -614,24 +634,25 @@ void Runner()
 
 - (void)lobbyPage
 {
-    Box(691,54,553,666,Panel(),0);
-    [self button:@"Back" title:@"‹" x:700 y:63 w:38 h:39 active:NO];
-    Navigation::Heading(@"Lobby",755,64,25,400,Light());
-    Text(@"LOCAL NETWORK",700,119,14,Accent());
-    Text(lobby.status,700,145,19,Light(),494);
+    CGFloat drawer = Navigation::Dimension(@"drawer-width");
+    Box(1280-Navigation::Dimension(@"rightnav-width")-drawer,54,drawer,666,Panel(),0);
+    [self button:@"Back" title:@"‹" x:751 y:63 w:38 h:39 active:NO];
+    Navigation::Heading(@"Lobby",806,64,25,400,Light());
+    Text(@"LOCAL NETWORK",751,119,14,Accent());
+    Text(lobby.status,751,145,19,Light(),340);
     if (!hosting && !browsing)
     {
-        Text(@"Find players on the same Wi-Fi or Ethernet network.",700,202,16,Mute(),500);
-        Text(@"Chat and see which map each player is running.",700,231,16,Mute(),500);
-        [self button:@"Host" title:@"Create room" x:700 y:300 w:240 h:50 active:YES];
-        [self button:@"Browse" title:@"Find rooms" x:950 y:300 w:250 h:50 active:NO];
+        Text(@"Find players on the same Wi-Fi or Ethernet network.",751,202,16,Mute(),471);
+        Text(@"Chat and see which map each player is running.",751,231,16,Mute(),471);
+        [self button:@"Host" title:@"Create room" x:751 y:300 w:216 h:50 active:YES];
+        [self button:@"Browse" title:@"Find rooms" x:981 y:300 w:230 h:50 active:NO];
         return;
     }
     [self button:@"Leave" title:@"Leave" x:1096 y:117 w:104 h:38 active:NO];
     NSInteger i=0;
     if (browsing && !lobby.members.count)
     {
-        [self button:@"RoomSearch" title:roomQuery.length ? roomQuery : editing ? @"Type a name…" : @"Search rooms" x:700 y:184 w:432 h:41 active:editing];
+        [self button:@"RoomSearch" title:roomQuery.length ? roomQuery : editing ? @"Type a name…" : @"Search rooms" x:751 y:184 w:378 h:41 active:editing];
         [self button:@"ClearRooms" title:@"×" x:1144 y:184 w:52 h:41 active:NO];
         NSInteger index=0;
         for (NSString *room in lobby.rooms)
@@ -639,22 +660,22 @@ void Runner()
             NSInteger target=index++;
             if (roomQuery.length && ![room localizedCaseInsensitiveContainsString:roomQuery]) continue;
             if (i>=8) break;
-            [self button:[NSString stringWithFormat:@"Join%ld",long(target)] title:room x:700 y:238+i*52 w:496 h:44 active:NO];
+            [self button:[NSString stringWithFormat:@"Join%ld",long(target)] title:room x:751 y:238+i*52 w:451 h:44 active:NO];
             ++i;
         }
         return;
     }
-    Text(lobby.alias,700,186,16,Accent());
-    for (NSString *name in lobby.members) Text(name,700,212+23*i++,15,Light(),484);
+    Text(lobby.alias,751,186,16,Accent());
+    for (NSString *name in lobby.members) Text(name,751,212+23*i++,15,Light(),452);
     if (lobby.invitation)
     {
-        Text(lobby.invitation,700,380,15,Light());
+        Text(lobby.invitation,751,380,15,Light());
         [self button:@"Accept" title:@"Accept" x:968 y:374 w:106 h:36 active:YES];
         [self button:@"Decline" title:@"Decline" x:1082 y:374 w:110 h:36 active:NO];
     }
     i=0;
-    for (NSString *message in lobby.messages) Text(message,700,428+i++*25,15,Light(),490);
-    [self button:@"Chat" title:draft.length ? draft : @"Type a message…" x:700 y:608 w:384 h:44 active:editing];
+    for (NSString *message in lobby.messages) Text(message,751,428+i++*25,15,Light(),452);
+    [self button:@"Chat" title:draft.length ? draft : @"Type a message…" x:751 y:608 w:330 h:44 active:editing];
     [self button:@"Send" title:@"Send" x:1092 y:608 w:104 h:44 active:YES];
 }
 

@@ -3,6 +3,23 @@
 
 namespace Navigation
 {
+inline NSDictionary *Configuration()
+{
+    static NSDictionary *data = [NSDictionary dictionaryWithContentsOfFile:
+        [NSBundle.mainBundle pathForResource:@"Panorama" ofType:@"plist"]];
+    return data;
+}
+
+inline CGFloat Dimension(NSString *key)
+{
+    return ceil([Configuration()[@"Dimensions"][key] doubleValue]*720./1080.);
+}
+
+inline int Color(NSString *key)
+{
+    return [Configuration()[@"Palette"][key] intValue];
+}
+
 inline void Heading(NSString *text, CGFloat x, CGFloat y, CGFloat size, CGFloat width, NSColor *color)
 {
     auto font = [NSFont fontWithName:@"AvenirNextCondensed-Bold" size:size] ?: [NSFont boldSystemFontOfSize:size];

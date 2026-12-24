@@ -74,7 +74,7 @@ int main(int argc, char **argv)
                 click(1260,92);
                 assert([dashboard.page isEqual:@"Lobby"]);
                 Snapshot(dashboard,nil,@"Lobby");
-                click(717,84);
+                click(765,84);
                 assert([dashboard.page isEqual:@"Home"]);
             }
             if ([page isEqual:@"Maps"])
@@ -99,6 +99,10 @@ int main(int argc, char **argv)
         hud.crosshair = YES;
         Snapshot(hud,folder,@"Hud");
         assert([hud componentAt:NSMakePoint(640,360)]);
+        hud.crosshair = NO;
+        hud.replayFraction = .45;
+        hud.replayText = @"Tick 450 / 1000";
+        Snapshot(hud,folder,@"Replay");
         NSLog(@"Interface snapshots and menu actions passed");
     }
 }

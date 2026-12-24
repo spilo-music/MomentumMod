@@ -15,11 +15,11 @@ With a sibling checkout named `game`, run `bash Build.sh` without arguments. The
 
 ## Interface
 
-The game opens on the main menu. Choose Play, select an installed map and movement mode, then choose Play Map. Click the search field to type, use the stars to save favorites, and cycle tracks to filter local results. The track filter only changes the leaderboard. Enter a start zone in the map to start its timer.
+The game opens on the main menu. See [Panorama compatibility](Panorama.md) for the upstream source revision and import process. Learn opens four TriggerTests practice starts. Choose Play, select an installed map and movement mode, then choose Play Map. Click the search field to type, use the stars to save favorites, and cycle tracks to filter local results. Sort by name, last play or local popularity. Local popularity counts map launches on this Mac. The track filter only changes the leaderboard. Enter a start zone in the map to start its timer.
 
 Escape opens the pause menu. Tab toggles the local leaderboard. Each map, mode and track keeps up to 100 unassisted times on this Mac. The finish panel shows the previous best, stage durations and the most recent replay buffer of up to 90 seconds.
 
-Settings includes mouse sensitivity, vertical inversion, frame cap, field of view, fullscreen and movement key assignments. Click a control and press an available key to reassign it. Assigning an occupied movement key swaps the bindings. The HUD editor is available from Settings and Tab. Drag an enabled component to reposition it. Size, typeface, accent color and positions persist locally.
+Settings includes mouse sensitivity, vertical inversion, frame cap, field of view, fullscreen and movement key assignments. Click a control and press an available key to reassign it. Assigning an occupied movement key swaps the bindings. The HUD editor is available from Settings and Tab. Drag an enabled component to reposition it. Size, typeface, accent color and positions persist locally. Cycle Layout 1–3 to switch presets. Position shows the camera coordinates.
 
 Lobby uses Apple Multipeer Connectivity for optional nearby chat and map presence. Create a room on one Mac, choose Find rooms on another, then accept the invitation on the host. Grant local network access when prompted. Leave disconnects the session. Rooms do not synchronize player positions or connect to Steam.
 
@@ -27,7 +27,7 @@ In a logged-in desktop session the build captures map previews and runs the AppK
 
 ## Maps and practice
 
-Press M to select TriggerTests, CubemapTest or ShaderTest when installed. Press H to toggle the HUD. K saves a practice state for the current map, L restores it, and [ or ] cycles saved states. P plays back up to 90 seconds of movement. Space pauses playback and the arrow keys seek five seconds. Escape exits replay. The numbered practice shortcuts 1–5 apply to TriggerTests.
+Press M to select TriggerTests, CubemapTest or ShaderTest when installed. Press H to toggle the HUD. K saves a practice state for the current map, L restores it, and [ or ] cycles saved states. P plays back up to 90 seconds of movement. Space pauses playback and the arrow keys seek five seconds. During replay, click or drag the timeline to seek. Brackets step one recorded tick at a time. Escape exits replay. The numbered practice shortcuts 1–5 apply to TriggerTests.
 
 ## Movement
 

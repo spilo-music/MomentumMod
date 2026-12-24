@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Dimensions</key>
+	<dict>
+		<key>drawer-width</key>
+		<integer>768</integer>
+		<key>rightnav-width</key>
+		<integer>50</integer>
+		<key>topnav-height</key>
+		<integer>80</integer>
+	</dict>
+	<key>Drawer</key>
+	<array>
+		<string>LobbyButton</string>
+		<string>ChangelogButton</string>
+	</array>
+	<key>Navigation</key>
+	<array>
+		<string>PlayButton</string>
+		<string>LearnButton</string>
+		<string>SettingsButton</string>
+	</array>
+	<key>Palette</key>
+	<dict>
+		<key>blue</key>
+		<integer>1611475</integer>
+		<key>green</key>
+		<integer>8056442</integer>
+		<key>light-blue</key>
+		<integer>7467263</integer>
+		<key>mid-blue</key>
+		<integer>5753087</integer>
+		<key>orange</key>
+		<integer>16759808</integer>
+		<key>red</key>
+		<integer>16738922</integer>
+	</dict>
+</dict>
+</plist>

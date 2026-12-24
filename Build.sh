@@ -13,6 +13,7 @@ App="$Work/Momentum.app"
 mkdir -p "$App/Contents/MacOS" "$App/Contents/Resources" "$Output"
 cp Source/Platform/Info.plist "$App/Contents/"
 cp Source/Graphics/World.metal "$App/Contents/Resources/"
+cp Source/Interface/Panorama.plist "$App/Contents/Resources/"
 cp Notices/Panorama.md "$App/Contents/Resources/"
 cp "$Map" "$App/Contents/Resources/TriggerTests.bsp"
 Maps=("$App/Contents/Resources/TriggerTests.bsp")
@@ -69,6 +70,7 @@ if [ "${MomentumPreviews:-1}" = 1 ] && [ "$(stat -f %Su /dev/console)" = "$(id -
     done
     Screens="$Work/InterfaceTest.app/Contents"
     mkdir -p "$Screens/MacOS" "$Screens/Resources"
+    cp Source/Interface/Panorama.plist "$Screens/Resources/"
     cp "$App/Contents/Resources/"*.png "$Screens/Resources/"
     clang++ -std=c++20 -fobjc-arc Tests/InterfaceTest.mm "$Work/Dashboard.o" "$Work/Lobby.o" "$Work/Overlay.o" \
         -framework Cocoa -framework QuartzCore -framework MultipeerConnectivity -o "$Screens/MacOS/InterfaceTest"

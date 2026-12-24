@@ -51,6 +51,7 @@
     {
         auto index = NSProcessInfo.processInfo.environment[@"MomentumLocation"].integerValue;
         location = size_t(index);
+        practice = int(NSProcessInfo.processInfo.environment[@"MomentumPractice"].integerValue);
     }
     [self resetPlayer];
     self.framebufferOnly = !capture;
@@ -81,8 +82,10 @@
 {
     NSString *profile = flying ? @"Fly" : mode == Mode::Bhop ? @"Bhop" : @"Surf";
     NSString *state = flying ? @"Q / E   Down / Up" : waiting ? @"Hold D to launch" :
-        player.surfing ? @"On ramp" : player.grounded ? @"Ground" : @"Air";
-    NSString *hint = captured ? @"R   Retry     V   Fly     Esc   Release" : @"Click to look     1   Bhop     2   Surf     Tab   Area";
+        player.climbing() ? @"Ladder" : player.exitTime > 0 ? @"Water jump" :
+        player.water == Immersion::Eyes ? @"Underwater" : player.water == Immersion::Waist ? @"Swimming" :
+        player.water == Immersion::Feet ? @"Wading" : player.surfing ? @"On ramp" : player.grounded ? @"Ground" : @"Air";
+    NSString *hint = captured ? @"R   Retry     V   Fly     Esc   Release" : @"Click to look     1 Bhop   2 Surf   3 Water   4 / 5 Ladders";
     auto status = session.status();
     if (!status.empty()) hint = [NSString stringWithUTF8String:status.c_str()];
     self.window.title = [NSString stringWithFormat:@"Momentum   /   %@     ·     %.0f u/s     ·     %@     |     %@",
@@ -110,6 +113,19 @@
         camera.yaw = float(M_PI_2);
         camera.pitch = -.28f;
     }
+    if (practice == 3)
+    {
+        player.feet = Vec{3300,-1980,100};
+        camera.yaw = float(M_PI);
+        camera.pitch = -.48f;
+    }
+    if (practice == 4 || practice == 5)
+    {
+        player.feet = practice == 4 ? Vec{-880,-3176,-185} : Vec{1592,-3880,-78};
+        camera.yaw = practice == 4 ? float(M_PI) : float(M_PI_2);
+        camera.pitch = 0;
+    }
+    player.sampleWater(collision);
     camera.position = player.eye();
     [self updateTitle];
 }
@@ -163,6 +179,12 @@
         case 19:
             practice = event.keyCode == 18 ? 1 : 2;
             mode = practice == 1 ? Mode::Bhop : Mode::Surf;
+            [self resetPlayer];
+            return;
+        case 20:
+        case 21:
+        case 23:
+            practice = event.keyCode == 20 ? 3 : event.keyCode == 21 ? 4 : 5;
             [self resetPlayer];
             return;
         case 11:
@@ -229,6 +251,7 @@
         [self updateTitle];
         nextTitle = now + .1;
     }
+    camera.underwater = collision.submerged(camera.position);
     renderer->draw(self, camera, capture);
 }
 @end

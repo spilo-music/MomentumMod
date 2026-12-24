@@ -6,6 +6,7 @@ struct Camera
 {
     Vec position;
     float yaw, pitch;
+    bool underwater = false;
     Vec forward() const;
     Vec right() const;
 };

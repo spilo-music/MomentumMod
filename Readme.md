@@ -11,7 +11,7 @@ bash Build.sh /absolute/path/to/triggertests.bsp
 open ~/Applications/Momentum.app
 ```
 
-With a sibling checkout named `game`, run `bash Build.sh` without arguments. The second optional argument sets the installation directory. The script runs the loader, collision, movement and trigger tests, creates a Universal Binary, signs the bundle locally and verifies both architectures.
+With a sibling checkout named `game`, run `bash Build.sh` without arguments. The second optional argument sets the installation directory. The script runs the loader, collision, movement, traversal and trigger tests, creates a Universal Binary, signs the bundle locally and verifies both architectures.
 
 ## Movement
 
@@ -22,6 +22,8 @@ Click to capture the mouse. Escape releases it. The title shows horizontal speed
 | 0 | Return to the lobby and clear run state |
 | 1 | Start bhop practice in the long corridor |
 | 2 | Set up on the short right-hand surf ramp |
+| 3 | Drop into the deep pool |
+| 4 / 5 | Face the tall ladder / short ladder |
 | W A S D | Move and strafe |
 | Space | Hold for automatic hops |
 | C / Shift | Crouch / walk |
@@ -32,6 +34,14 @@ Click to capture the mouse. Escape releases it. The title shows horizontal speed
 | Command + Q | Quit |
 
 For bhop, build speed with W before holding Space. Release W in the air and alternate A and D while smoothly turning toward the pressed key. For surf practice, press 2 and hold D without turning. The first movement input launches you along the ramp at 400 u/s. This initial velocity applies only to the practice start. Press R to retry.
+
+## Water and ladders
+
+Press 3 to enter the deep pool. Hold Space to rise. Aim down and hold W to dive, or release movement controls to sink. Swim toward the low ledge at the surface to climb out. The four water brushes are sampled at the feet, waist and eyes. The title distinguishes wading, swimming and full immersion. With a level view, normal forward swimming tops out at 208 u/s.
+
+Press 4 or 5 and hold W to approach a ladder. With the view level, W climbs and S descends. Looking steeply down reverses forward climbing. Release the controls to hang, hold C to slow down or press Space to push off. To descend from the platform, face away from the drop and back over the ladder with S. Press R to retry the selected practice point. B switches the physics profile without changing the practice point.
+
+The tests exercise the real map at both time steps, including the water landmark portal, ledge exit, ladder approach, release, crouched climb, top exit and reattachment from above.
 
 ## Simulation
 
@@ -47,7 +57,7 @@ The title shows track, stage and elapsed simulation time. Start zones arm the ti
 
 ## Scope
 
-The loader reads uncompressed VBSP 20 sections. Swept hull tests cover static solid brushes, player clips and displacement triangles. Brush entities stay at their initial transforms. The procedural grid substitutes for original textures. The trigger system handles the map’s player-facing movement rules, including name filters, speed changes, movement restrictions and slide flags. It uses the public 0.8.7 teleport mode defaults. Weapon templates track spawn and removal events only. There is no playable weapon system, Source scripting engine, water movement, ladder climbing or dynamic prop simulation. Timing is local, with no leaderboard submission.
+The loader reads uncompressed VBSP 20 sections. Swept hull tests cover static solid brushes, player clips and displacement triangles. Brush entities stay at their initial transforms. The procedural grid substitutes for original textures. The trigger system handles the map’s player-facing movement rules, including name filters, speed changes, movement restrictions and slide flags. It uses the public 0.8.7 teleport mode defaults. Weapon templates track spawn and removal events only. There is no playable weapon system, Source scripting engine or dynamic prop simulation. Timing is local, with no leaderboard submission.
 
 ## Verify a frame
 

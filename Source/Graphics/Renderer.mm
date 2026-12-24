@@ -26,6 +26,9 @@ Renderer::Renderer(id<MTLDevice> device, const World &world)
     descriptor.vertexFunction = [library newFunctionWithName:@"Project"];
     descriptor.fragmentFunction = [library newFunctionWithName:@"Shade"];
     descriptor.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm;
+    descriptor.colorAttachments[0].blendingEnabled = YES;
+    descriptor.colorAttachments[0].sourceRGBBlendFactor = MTLBlendFactorSourceAlpha;
+    descriptor.colorAttachments[0].destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
     descriptor.depthAttachmentPixelFormat = MTLPixelFormatDepth32Float;
     pipeline = [device newRenderPipelineStateWithDescriptor:descriptor error:&error];
     if (!pipeline) throw std::runtime_error(error.localizedDescription.UTF8String);
@@ -54,6 +57,8 @@ void Renderer::draw(MTKView *view, Camera camera, NSString *capture)
     [encoder setVertexBuffer:mesh offset:0 atIndex:0];
     [encoder setVertexBytes:basis length:sizeof(basis) atIndex:1];
     [encoder setFragmentBuffer:light offset:0 atIndex:0];
+    simd_float2 environment{camera.underwater ? 1.f : 0.f, capture ? 0.f : float(fmod(CACurrentMediaTime(),4096.))};
+    [encoder setFragmentBytes:&environment length:sizeof(environment) atIndex:1];
     [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:count];
     [encoder endEncoding];
     id<MTLBuffer> pixels = nil;

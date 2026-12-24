@@ -45,7 +45,8 @@ float Grid(float2 uv)
     return (1 - smoothstep(.2, 1.05, min(edge.x, edge.y))) * (1 - smoothstep(.1, .48, max(width.x, width.y)));
 }
 
-fragment float4 Shade(Output in [[stage_in]], const device float *lights [[buffer(0)]])
+fragment float4 Shade(Output in [[stage_in]], const device float *lights [[buffer(0)]],
+                      constant float2 &environment [[buffer(1)]])
 {
     float value = .85;
     if (in.tile.x >= 0)
@@ -62,5 +63,28 @@ fragment float4 Shade(Output in [[stage_in]], const device float *lights [[buffe
     }
     float3 color = in.color * value * (1 - .22 * Grid(in.surface / 128) - .08 * Grid(in.surface / 32));
     color = mix(color, float3(.54,.69,.79), smoothstep(900., 13000., in.distance) * .68);
-    return float4(color, 1);
+    float opacity = 1;
+    if (in.tile.w == 2)
+    {
+        float side = abs(fract(in.surface.x / 32.) - .5) * 32.;
+        float rung = abs(fract(in.surface.y / 8.) - .5) * 8.;
+        if (side > 15 || (side < 12 && rung > .85)) discard_fragment();
+        float bevel = smoothstep(.5,.85,rung);
+        float3 metal = mix(float3(.29,.34,.39),float3(.08,.11,.14),bevel);
+        color = (side < 12 ? metal : float3(.94,.48,.06)) * min(1.,value);
+    }
+    if (in.tile.w == 1)
+    {
+        float2 p = in.surface * .012;
+        float t = environment.y;
+        float crest = sin(p.x + sin(p.y + t) + t) * cos(p.y * 1.8 - t);
+        color = mix(float3(.005,.16,.29),float3(.09,.54,.66),.5 + .4 * crest);
+        opacity = .62 + .1 * crest;
+    }
+    if (environment.x > .5)
+    {
+        float fog = 1 - exp(-.005 * in.distance);
+        color = mix(color * float3(.55,.89,.95),float3(.04,.31,.39),fog);
+    }
+    return float4(color, opacity);
 }

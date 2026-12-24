@@ -1,3 +1,4 @@
+#include "TraversalTest.hpp"
 #include "TriggerTest.hpp"
 #include "../Source/World/World.hpp"
 #include "../Source/Physics/Movement.hpp"
@@ -108,6 +109,7 @@ int main(int argc, char **argv)
     TestRoutes(world);
     TestZones(world);
     TestZoneMovement(world);
+    TestTraversal(world);
     TestSteps();
     TestCollision(world.collision);
     TestBhop(world.collision);

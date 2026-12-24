@@ -1,4 +1,4 @@
-#include "Movement.hpp"
+#include "Traversal.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -127,16 +127,33 @@ void Walk(Player &p, const Collision &world, float dt)
 void Player::tick(const Collision &world, Mode mode, Controls input)
 {
     float dt = float(interval(mode));
+    sampleWater(world);
     if (input.duck != crouched)
     {
-        Vec adjust = grounded ? Vec{} : Up * (input.duck ? 17.f : -17.f);
+        Vec adjust = (grounded || climbing() || water >= Immersion::Waist) ? Vec{} : Up * (input.duck ? 17.f : -17.f);
         if (!world.sweep(feet + adjust,Vec{},input.duck ? 45 : 62).inside)
         {
             crouched = input.duck;
             feet += adjust;
+            sampleWater(world);
         }
     }
     surfing = false;
+    if (Traversal::Climb(*this,world,input,dt))
+    {
+        Slide(*this,world,dt);
+        sampleWater(world);
+        return;
+    }
+    if (Traversal::Swim(*this,world,input,dt))
+    {
+        if (grounded && velocity.z <= 0) Walk(*this,world,dt);
+        else Slide(*this,world,dt);
+        sampleWater(world);
+        grounded = velocity.z <= 0 && world.sweep(feet,-Up,height()).normal.z >= Walkable;
+        if (grounded) velocity.z = 0;
+        return;
+    }
     float gravity = input.slide.noGravity ? 0 : Gravity;
     if (input.slide.active)
     {
@@ -155,6 +172,7 @@ void Player::tick(const Collision &world, Mode mode, Controls input)
     Accelerate(*this,mode,input,dt);
     float limit = mode == Mode::Bhop ? 100000.f : 3500.f;
     for (int i = 0; i < 3; ++i) velocity[i] = std::clamp(velocity[i],-limit,limit);
+    bool walking = grounded;
     if (grounded) Walk(*this,world,dt);
     else Slide(*this,world,dt);
     float reach = grounded ? Step + .03125f : 1.f;
@@ -166,5 +184,11 @@ void Player::tick(const Collision &world, Mode mode, Controls input)
         velocity.z = 0;
         surfing = false;
     }
-    else velocity.z -= gravity * dt * .5f;
+    else
+    {
+        if (walking) grabTime = .1f;
+        if (simd_length_squared(input.wish) > 0) Traversal::CatchLadder(*this,world);
+    }
+    sampleWater(world);
+    if (!grounded && !climbing() && water < Immersion::Waist) velocity.z -= gravity * dt * .5f;
 }

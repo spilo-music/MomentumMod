@@ -23,6 +23,19 @@ void Collision::addTriangle(Vec a, Vec b, Vec c)
     solids.push_back(std::move(solid));
 }
 
+bool Collision::submerged(Vec point) const
+{
+    for (const auto &pool : water)
+    {
+        if (simd_any(point < pool.minimum) || simd_any(point > pool.maximum)) continue;
+        if (std::all_of(pool.planes.begin(),pool.planes.end(),[&](const Plane &plane)
+        {
+            return simd_dot(point,plane.normal) <= plane.distance;
+        })) return true;
+    }
+    return false;
+}
+
 Hit Collision::sweep(Vec feet, Vec delta, float height) const
 {
     constexpr float padding = .03125f;
@@ -62,7 +75,7 @@ Hit Collision::sweep(Vec feet, Vec delta, float height) const
         if (skip) continue;
         if (!outside) return {0,{},true};
         if (enter >= 0 && enter < leave && enter < result.fraction)
-            result = {enter,normal,false};
+            result = {enter,normal,false,solid.ladder};
     }
     return result;
 }

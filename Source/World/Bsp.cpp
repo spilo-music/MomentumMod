@@ -134,6 +134,9 @@ void AddFace(World &world, const Map &map, int face, Vec origin)
     auto name = map[43].string(map[44].read<int>(id));
     std::transform(name.begin(), name.end(), name.begin(), [](unsigned char ch){ return std::toupper(ch); });
     if (name.starts_with("TOOLS/") && name != "TOOLS/TOOLSBLACK") return;
+    if (name.find("WATERBENEATH") != std::string::npos) return;
+    bool water = name.find("WATER") != std::string::npos;
+    bool ladder = name.find("LADDER") != std::string::npos;
     Vec color = Palette(name, map[2].point(material, 32));
     int offset = faces.read<int>(face, 56, 20);
     auto minimum = faces.read<simd_int2>(face, 56, 28);
@@ -153,7 +156,7 @@ void AddFace(World &world, const Map &map, int face, Vec origin)
                     simd_dot(point, info.read<simd_float4>(texture, 72, start + 16))};
         };
         auto light = uv(32) - simd_make_float2(float(minimum.x), float(minimum.y));
-        return Vertex{p + origin, color, light, uv(0), {offset < 0 ? -1 : offset / 4, size.x + 1, size.y + 1, 0}};
+        return Vertex{p + origin, color, light, uv(0), {offset < 0 ? -1 : offset / 4, size.x + 1, size.y + 1, water ? 1 : ladder ? 2 : 0}};
     };
     std::vector<Vec> corners;
     for (int i = 0; i < count; ++i)
@@ -225,12 +228,15 @@ void AddSolids(Collision &collision, const Map &map, int model, Vec origin)
             int id = map[17].read<uint16_t>(first+j);
             if (used.at(id)) continue;
             used[id] = true;
-            if (!(map[18].read<int>(id,12,8) & 0x0201400b)) continue;
+            int contents = map[18].read<int>(id,12,8);
+            bool water = (contents & 0x20) != 0;
+            if (!water && !(contents & 0x0201400b)) continue;
             int side = map[18].read<int>(id,12);
             int sides = map[18].read<int>(id,12,4);
             if (side < 0 || sides < 6 || int64_t(side)+sides > int64_t(map[19].size/8))
                 throw std::runtime_error("Invalid brush");
             Solid solid{};
+            solid.ladder = (contents & 0x20000000) != 0;
             for (int k = 0; k < sides; ++k)
             {
                 int plane = map[19].read<uint16_t>(side+k,8);
@@ -243,7 +249,8 @@ void AddSolids(Collision &collision, const Map &map, int model, Vec origin)
                     else solid.minimum[k/2] = -distance;
                 }
             }
-            collision.solids.push_back(std::move(solid));
+            auto &collection = water ? collision.water : collision.solids;
+            collection.push_back(std::move(solid));
         }
     }
 }
@@ -367,5 +374,9 @@ World LoadWorld(const char *path)
     }
     if (!found || world.vertices.empty() || world.lighting.empty())
         throw std::runtime_error("Expected a lit map with a player start");
+    std::stable_partition(world.vertices.begin(),world.vertices.end(),[](const Vertex &v)
+    {
+        return v.tile.w != 1;
+    });
     return world;
 }

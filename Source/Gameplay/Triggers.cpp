@@ -167,6 +167,7 @@ bool Session::process(const Logic &logic, Player &player, Vec from, float &yaw, 
                 }
             }
             if (z.stop) player.velocity = Vec{};
+            player.detach();
             player.grounded = player.surfing = false;
             groundTicks = 0;
             ++teleports;
@@ -189,6 +190,7 @@ void Session::tick(const Logic &logic, const Collision &world, Player &player, M
     double dt = Player::interval(mode);
     if (process(logic,player,player.feet,yaw,pitch))
     {
+        player.sampleWater(world);
         now += dt;
         if (running) elapsed += dt;
         return;
@@ -212,6 +214,8 @@ void Session::tick(const Logic &logic, const Collision &world, Player &player, M
     if (slide) input.slide = slide->slide;
     if (jumpStart && input.jump && player.grounded) start();
     Vec before = player.feet;
+    input.yaw = yaw;
+    input.pitch = pitch;
     player.tick(world,mode,input);
     if (slide && input.slide.stick)
     {
@@ -228,7 +232,7 @@ void Session::tick(const Logic &logic, const Collision &world, Player &player, M
     now += dt;
     if (running) elapsed += dt;
     std::erase_if(spawned,[&](const auto &item){ return item.second <= now; });
-    process(logic,player,before,yaw,pitch);
+    if (process(logic,player,before,yaw,pitch)) player.sampleWater(world);
 }
 
 std::string Session::status() const

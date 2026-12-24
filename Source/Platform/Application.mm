@@ -114,7 +114,7 @@
     [menuView show:nil];
     last = 0;
     [self.window makeFirstResponder:self];
-    [self setFlight:YES];
+    [self setFlight:!replay.active];
 }
 
 - (void)startMap:(NSString *)name
@@ -397,9 +397,13 @@
     {
         state = replay.paused ? @"Paused" : @"Replay";
         clock = [NSString stringWithFormat:@"Replay    %.1f / %.1f s",replay.position(),replay.duration()];
-        message = @"Space   Pause     ← / →   Seek     P   Return";
+        message = @"Space   Pause     ← / →   Seek     [ / ]   Step     P   Return";
+        hud.replayText = [NSString stringWithFormat:@"Tick   %zu / %zu      •      %.2f / %.2f s",replay.tick(),replay.length(),replay.position(),replay.duration()];
+        hud.replayPaused = replay.paused;
     }
     hud.level = [NSString stringWithFormat:@"%@   /   %@%@",level,profile,assisted ? @"  ·  Practice" : @""];
+    Vec eye = replay.active ? replay.current().eye : camera.position;
+    hud.coordinates = [NSString stringWithFormat:@"X %.1f    Y %.1f    Z %.1f",eye.x,eye.y,eye.z];
     hud.detail = state;
     hud.replayFraction = replay.active && replay.duration()>0 ? replay.position()/replay.duration() : -1;
     hud.clockText = clock;
@@ -481,8 +485,43 @@
 
 - (void)windowDidResignKey:(NSNotification *)note { [self setFlight:NO]; }
 - (void)windowWillClose:(NSNotification *)note { [self setFlight:NO]; [NSApp terminate:nil]; }
-- (void)mouseDown:(NSEvent *)event { [self.window makeFirstResponder:self]; [self setFlight:YES]; }
-- (void)mouseDragged:(NSEvent *)event { [self mouseMoved:event]; }
+- (void)replayInput:(NSEvent *)event
+{
+    auto p = [self convertPoint:event.locationInWindow fromView:nil];
+    CGFloat y = self.isFlipped ? self.bounds.size.height-p.y : p.y;
+    CGFloat x = p.x/self.bounds.size.width;
+    if (y>=32 && y<=53)
+    {
+        double fraction=std::clamp((x-.12)/.76,0.,1.);
+        replay.seek(fraction*replay.duration()-replay.position());
+    }
+    else if (event.type==NSEventTypeLeftMouseDown && y<32)
+    {
+        if (fabs(x-.32)<.06) replay.step(-1);
+        if (fabs(x-.68)<.06) replay.step(1);
+        if (fabs(x-.50)<.06) [self togglePlayback];
+    }
+}
+
+- (void)togglePlayback
+{
+    if (replay.paused && replay.position() >= replay.duration()) replay.seek(-replay.duration());
+    replay.paused = !replay.paused;
+}
+
+- (void)mouseDown:(NSEvent *)event
+{
+    if (!menuView.hidden) return;
+    if (replay.active) return [self replayInput:event];
+    [self.window makeFirstResponder:self];
+    [self setFlight:YES];
+}
+
+- (void)mouseDragged:(NSEvent *)event
+{
+    if (replay.active) return [self replayInput:event];
+    [self mouseMoved:event];
+}
 
 - (void)mouseMoved:(NSEvent *)event
 {
@@ -502,14 +541,16 @@
     {
         keys.fill(false);
         jumpPressed = false;
-        if (replay.active) replay.active = false;
+        if (replay.active) { replay.active = false; [self setFlight:YES]; }
         else if (flying || !replay.begin()) [self notify:@"Move before starting a replay"];
+        else [self setFlight:NO];
         return;
     }
     if (replay.active)
     {
         if (event.keyCode == 53) { replay.active = false; [self setFlight:NO]; }
-        if (event.keyCode == 49) replay.paused = !replay.paused;
+        if (event.keyCode == 49) [self togglePlayback];
+        if (event.keyCode == 33 || event.keyCode == 30) replay.step(event.keyCode==33 ? -1 : 1);
         if (event.keyCode == 123 || event.keyCode == 124) replay.seek(event.keyCode == 123 ? -5 : 5);
         return;
     }

@@ -29,7 +29,7 @@
     auto defaults = NSUserDefaults.standardUserDefaults;
     NSInteger index = [defaults integerForKey:@"Layout"];
     NSArray *keys = @[@"HudSize",@"HudSpeed",@"HudTimer",@"HudDot",@"HudKeys",@"Color",@"Font",
-                      @"Position.Speed",@"Position.Timer",@"Position.Dot",@"Position.Keys"];
+                      @"HudPosition",@"Position.Position",@"Position.Speed",@"Position.Timer",@"Position.Dot",@"Position.Keys"];
     NSMutableDictionary *snapshot = [NSMutableDictionary dictionary];
     for (NSString *key in keys) snapshot[key] = [defaults objectForKey:key];
     [defaults setObject:snapshot forKey:[NSString stringWithFormat:@"Layout.%ld",long(index)]];
@@ -43,7 +43,7 @@
 
 - (void)resetLayout
 {
-    for (NSString *key in @[@"Speed",@"Timer",@"Keys",@"Dot",@"Size",@"Color",@"Font"])
+    for (NSString *key in @[@"Speed",@"Timer",@"Keys",@"Dot",@"Position",@"Size",@"Color",@"Font"])
     {
         auto prefs = NSUserDefaults.standardUserDefaults;
         [prefs removeObjectForKey:[@"Position." stringByAppendingString:key]];
@@ -100,6 +100,12 @@
     if (!self.crosshair && self.replayFraction>=0)
     {
         [dark setFill];
+        NSRectFill(NSMakeRect(0,0,width,86));
+        label(self.replayText,width*.5,64,15,white);
+        label(@"◀",width*.32,18,14,white);
+        label(self.replayPaused ? @"▶" : @"Ⅱ",width*.5,18,17,accent);
+        label(@"▶",width*.68,18,14,white);
+        [NSColor.grayColor setFill];
         NSRectFill(NSMakeRect(width*.12,38,width*.76,5));
         [accent setFill];
         NSRectFill(NSMakeRect(width*.12,38,width*.76*self.replayFraction,5));
@@ -116,7 +122,12 @@
         label(@(self.speed).stringValue,NSMidX(r),NSMidY(r)+9*scale,40,accent);
         label([@"u/s    ·    " stringByAppendingString:self.detail ?: @""],NSMidX(r),NSMidY(r)-24*scale,13,white);
     }
-    if ([prefs boolForKey:@"HudKeys"])
+    if ([prefs boolForKey:@"HudPosition"])
+    {
+        auto r = box(@"Position",width*.81,height*.78,310,38);
+        label(self.coordinates,NSMidX(r),NSMidY(r),14,white);
+    }
+    if (self.crosshair && [prefs boolForKey:@"HudKeys"])
     {
         auto r = box(@"Keys",width*.5,66*scale,208,34);
         NSArray *bindings = AssignedKeys();
@@ -137,6 +148,6 @@
         [[NSBezierPath bezierPathWithOvalInRect:NSInsetRect(box(@"Dot",width/2,height/2,28,28),11*scale,11*scale)] fill];
     }
     label(self.message,width/2,height*.78,16,white);
-    label(self.help,width/2,18,12,white);
+    if (self.crosshair) label(self.help,width/2,18,12,white);
 }
 @end

@@ -14,6 +14,9 @@
 - (NSString *)componentAt:(NSPoint)point;
 - (void)move:(NSString *)key to:(NSPoint)point;
 @property double replayFraction;
+@property(copy) NSString *coordinates;
+@property(copy) NSString *replayText;
+@property BOOL replayPaused;
 - (void)cycleLayout;
 - (void)resetLayout;
 @end

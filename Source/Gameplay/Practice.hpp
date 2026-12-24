@@ -96,6 +96,17 @@ public:
         if (cursor >= frames.back().time) paused = true;
     }
 
+    void step(int direction)
+    {
+        if (!active) return;
+        paused = true;
+        if (direction > 0 && index+1 < frames.size()) ++index;
+        if (direction < 0 && index) --index;
+        cursor = frames[index].time;
+    }
+
+    size_t tick() const { return index+1; }
+    size_t length() const { return frames.size(); }
     const Frame &current() const { return frames.at(index); }
     double position() const { return cursor-frames.front().time; }
     double duration() const { return frames.back().time-frames.front().time; }

@@ -39,5 +39,12 @@ void TestPractice(const World &world)
     assert(std::abs(recording.current().eye.x-9499) <= 1);
     recording.seek(-200);
     assert(recording.position() == 0);
+    recording.step(-1);
+    assert(recording.tick()==1 && recording.paused);
+    recording.step(1);
+    assert(recording.tick()==2 && std::abs(recording.position()-.01)<.00001);
+    recording.seek(100);
+    recording.step(1);
+    assert(recording.tick()==recording.length());
     printf("Practice snapshots and replay boundaries passed\n");
 }

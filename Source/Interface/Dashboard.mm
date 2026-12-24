@@ -216,7 +216,7 @@ void Runner()
     [self nav:@"Learn" icon:@"book.fill" x:313 y:0 width:124 text:@"Learn"];
     [self nav:@"Settings" icon:@"gearshape.fill" x:437 y:0 width:155 text:@"Settings"];
     if (_playing) [self nav:@"Resume" icon:@"arrow.uturn.left" x:877 y:0 width:132 text:@"Resume"];
-    [self nav:@"Profile" icon:@"person.crop.circle.fill" x:1010 y:0 width:155 text:@"Runner"];
+    [self nav:@"Profile" icon:@"person.crop.circle" x:1010 y:0 width:155 text:@"Runner"];
     [self nav:@"QuitPrompt" icon:@"power" x:1226 y:0 width:54 text:nil];
     [self nav:@"Lobby" icon:@"person.2.fill" x:1244 y:65 width:36 text:nil];
     [self nav:@"Account" icon:@"person.fill" x:1244 y:114 width:36 text:nil];
@@ -291,7 +291,7 @@ void Runner()
 {
     Box(730,56,514,664,Panel(),0);
     Navigation::Heading(@"Local profile",759,91,29,400,Light());
-    Navigation::Icon(@"person.crop.circle.fill",807,205,98,Accent());
+    Navigation::Icon(@"person.crop.circle",807,205,98,Accent());
     Text(@"Runner",882,171,29,Light());
     Text(@"On this Mac",882,216,16,Mute());
     Navigation::Heading(@"Map history",761,294,23,413,Light());
@@ -527,7 +527,7 @@ void Runner()
     Text([_result[@"Practice"] boolValue] ? @"Unranked" : @"Saved locally",768,140,16,Light());
     Text(Time(elapsed),210,192,60,Accent(),474,NSFontWeightBold);
     Text([_result[@"Practice"] boolValue] ? @"Practice run" : !best || elapsed<best ? @"New personal best" : @"Run complete",218,274,18,Light());
-    Text(@"PREVIOUS BEST",770,174,14,Mute());
+    Text(@"PREVIOUS BEST",770,184,14,Mute());
     Text(Time(best),770,204,30,Light());
     if (best) Text([NSString stringWithFormat:@"%+.3f s",elapsed-best],770,256,20,elapsed<best ? Accent() : Ink(0xff9989));
     NSArray *splits = _result[@"Splits"];
@@ -609,7 +609,7 @@ void Runner()
     [self button:@"Color" title:@"Accent color" x:42 y:384 w:220 h:42 active:NO];
     [self button:@"Font" title:@"Toggle typeface" x:42 y:433 w:220 h:42 active:NO];
     [self button:@"Defaults" title:@"Reset HUD" x:42 y:482 w:220 h:42 active:NO];
-    Text(@"Drag HUD items to move",48,547,15,Mute());
+    [self button:@"HudPosition" title:@"Position" x:42 y:532 w:220 h:42 active:[Prefs() boolForKey:@"HudPosition"]];
 }
 
 - (void)lobbyPage
@@ -631,7 +631,7 @@ void Runner()
     NSInteger i=0;
     if (browsing && !lobby.members.count)
     {
-        [self button:@"RoomSearch" title:roomQuery.length ? roomQuery : @"Search rooms" x:700 y:184 w:432 h:41 active:editing];
+        [self button:@"RoomSearch" title:roomQuery.length ? roomQuery : editing ? @"Type a name…" : @"Search rooms" x:700 y:184 w:432 h:41 active:editing];
         [self button:@"ClearRooms" title:@"×" x:1144 y:184 w:52 h:41 active:NO];
         NSInteger index=0;
         for (NSString *room in lobby.rooms)

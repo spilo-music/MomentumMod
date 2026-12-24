@@ -1,0 +1,32 @@
+set -eu
+Root=$(cd "$(dirname "$0")" && pwd)
+Map=${1:-"$Root/../game/mp/game/momentum/maps/triggertests.bsp"}
+Output=${2:-"$HOME/Applications"}
+cd "$Root"
+if [ ! -f "$Map" ]; then
+    echo "Provide the absolute path to triggertests.bsp" >&2
+    exit 1
+fi
+Work=$(mktemp -d)
+trap 'rm -rf "$Work"' EXIT
+App="$Work/Momentum.app"
+mkdir -p "$App/Contents/MacOS" "$App/Contents/Resources" "$Output"
+cp Source/Platform/Info.plist "$App/Contents/"
+cp Source/Graphics/World.metal "$App/Contents/Resources/"
+cp "$Map" "$App/Contents/Resources/TriggerTests.bsp"
+Flags=(-std=c++20 -O2 -arch x86_64 -arch arm64)
+clang++ "${Flags[@]}" -c Source/World/Bsp.cpp -o "$Work/Bsp.o" &
+Loader=$!
+clang++ "${Flags[@]}" -fobjc-arc -c Source/Graphics/Renderer.mm -o "$Work/Renderer.o" &
+Graphics=$!
+clang++ "${Flags[@]}" -fobjc-arc -c Source/Platform/Application.mm -o "$Work/Application.o"
+wait "$Loader"
+wait "$Graphics"
+clang++ -std=c++20 Tests/WorldTest.cpp "$Work/Bsp.o" -o "$Work/WorldTest"
+"$Work/WorldTest" "$Map"
+clang++ "${Flags[@]}" "$Work"/*.o -framework Cocoa -framework Metal -framework MetalKit -framework QuartzCore -framework CoreGraphics -o "$App/Contents/MacOS/Momentum"
+codesign --force --sign - "$App"
+codesign --verify --all-architectures "$App"
+lipo -archs "$App/Contents/MacOS/Momentum"
+ditto "$App" "$Output/Momentum.app"
+echo "$Output/Momentum.app"

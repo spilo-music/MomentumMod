@@ -1,0 +1,224 @@
+#include "World.hpp"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <fstream>
+#include <regex>
+#include <sstream>
+#include <stdexcept>
+
+namespace
+{
+struct Block
+{
+    int offset, length, version, compressed;
+};
+
+struct Section
+{
+    const char *data;
+    size_t size;
+
+    template<class T>
+    T read(size_t index, size_t stride = sizeof(T), size_t field = 0) const
+    {
+        if (index >= size / stride || field + sizeof(T) > stride)
+            throw std::runtime_error("Invalid BSP record");
+        T result;
+        memcpy(&result, data + index * stride + field, sizeof(T));
+        return result;
+    }
+
+    Vec point(size_t index, size_t stride = 12) const
+    {
+        auto p = read<std::array<float, 3>>(index, stride);
+        return {p[0], p[1], p[2]};
+    }
+
+    std::string string(size_t offset) const
+    {
+        if (offset >= size) throw std::runtime_error("Invalid string offset");
+        auto end = std::find(data + offset, data + size, '\0');
+        return {data + offset, end};
+    }
+};
+
+struct Map
+{
+    std::vector<char> bytes;
+
+    explicit Map(const char *path)
+    {
+        std::ifstream file(path, std::ios::binary | std::ios::ate);
+        auto length = file.tellg();
+        if (length < 1036 || length > 512 * 1024 * 1024)
+            throw std::runtime_error("Missing or invalid map");
+        bytes.resize(length);
+        if (!file.seekg(0).read(bytes.data(), length))
+            throw std::runtime_error("Cannot read map");
+        Section header{bytes.data(), bytes.size()};
+        if (header.read<int>(0) != 0x50534256 || header.read<int>(1) != 20)
+            throw std::runtime_error("Expected VBSP version 20");
+    }
+
+    Section operator[](int index) const
+    {
+        Section header{bytes.data() + 8, 1024};
+        auto block = header.read<Block>(index);
+        if (block.compressed || block.offset < 0 || block.length < 0 ||
+            size_t(block.offset) + block.length > bytes.size())
+            throw std::runtime_error("Invalid or compressed BSP section");
+        return {bytes.data() + block.offset, size_t(block.length)};
+    }
+};
+
+Vec ParseVector(const std::string &text)
+{
+    float x, y, z;
+    if (!(std::istringstream(text) >> x >> y >> z))
+        throw std::runtime_error("Invalid entity coordinates");
+    return {x, y, z};
+}
+
+std::string Property(const std::string &entity, const std::string &key)
+{
+    std::smatch value;
+    std::regex pattern("\"" + key + "\"\\s+\"([^\"]*)\"");
+    return std::regex_search(entity, value, pattern) ? value[1].str() : "";
+}
+
+Vec Palette(const std::string &name, Vec base)
+{
+    if (name.find("HAZZARD") != std::string::npos) return {1, .6f, .08f};
+    if (name.find("WATER") != std::string::npos || name.find("ICE") != std::string::npos) return {.14f, .62f, .83f};
+    if (name.find("MEASUREWALL") != std::string::npos) return {.95f, .43f, .17f};
+    if (name.find("LIGHT") != std::string::npos) return {1, .96f, .83f};
+    auto c = [](float x){ return std::sqrt(std::clamp(x, .0324f, .81f)); };
+    return {c(base.x), c(base.y), c(base.z)};
+}
+
+void AddFace(World &world, const Map &map, int face, Vec origin)
+{
+    auto faces = map[7];
+    int first = faces.read<int>(face, 56, 4);
+    int count = faces.read<short>(face, 56, 8);
+    int texture = faces.read<short>(face, 56, 10);
+    int displacement = faces.read<short>(face, 56, 12);
+    auto info = map[6];
+    int flags = info.read<int>(texture, 72, 64);
+    if (count < 3 || (flags & 0x86)) return;
+    int material = info.read<int>(texture, 72, 68);
+    int id = map[2].read<int>(material, 32, 12);
+    auto name = map[43].string(map[44].read<int>(id));
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char ch){ return std::toupper(ch); });
+    if (name.starts_with("TOOLS/") && name != "TOOLS/TOOLSBLACK") return;
+    Vec color = Palette(name, map[2].point(material, 32));
+    int offset = faces.read<int>(face, 56, 20);
+    auto minimum = faces.read<simd_int2>(face, 56, 28);
+    auto size = faces.read<simd_int2>(face, 56, 36);
+    if (size.x < 0 || size.y < 0 || size.x > 4096 || size.y > 4096 ||
+        offset < 0 || size_t(offset / 4) + (size.x + 1) * (size.y + 1) > world.lighting.size())
+    {
+        offset = -1;
+        size = {0, 0};
+    }
+    auto vertex = [&](Vec p, Vec projected)
+    {
+        auto uv = [&](int start) -> simd_float2
+        {
+            simd_float4 point{projected.x, projected.y, projected.z, 1};
+            return {simd_dot(point, info.read<simd_float4>(texture, 72, start)),
+                    simd_dot(point, info.read<simd_float4>(texture, 72, start + 16))};
+        };
+        auto light = uv(32) - simd_make_float2(float(minimum.x), float(minimum.y));
+        return Vertex{p + origin, color, light, uv(0), {offset < 0 ? -1 : offset / 4, size.x + 1, size.y + 1, 0}};
+    };
+    std::vector<Vec> corners;
+    for (int i = 0; i < count; ++i)
+    {
+        auto edge = int64_t(map[13].read<int>(int64_t(first) + i));
+        int index = map[12].read<uint16_t>(std::abs(edge), 4, edge < 0 ? 2 : 0);
+        corners.push_back(map[3].point(index));
+    }
+    auto &mesh = world.vertices;
+    if (displacement < 0)
+    {
+        for (int i = 2; i < count; ++i)
+            for (int corner : {0, i - 1, i})
+                mesh.push_back(vertex(corners[corner], corners[corner]));
+        return;
+    }
+    Vec start = map[26].point(displacement, 176);
+    int base = map[26].read<int>(displacement, 176, 12);
+    int power = map[26].read<int>(displacement, 176, 20);
+    if (count != 4 || power < 2 || power > 4) throw std::runtime_error("Invalid displacement");
+    auto closest = std::min_element(corners.begin(), corners.end(), [&](Vec a, Vec b)
+    {
+        return simd_distance(a, start) < simd_distance(b, start);
+    });
+    std::rotate(corners.begin(), closest, corners.end());
+    int n = 1 << power;
+    auto sample = [&](int x, int y)
+    {
+        float u = float(x) / n, v = float(y) / n;
+        Vec p = (corners[0] * (1-u) + corners[3] * u) * (1-v)
+              + (corners[1] * (1-u) + corners[2] * u) * v;
+        size_t k = size_t(base) + y * (n + 1) + x;
+        return vertex(p + map[33].point(k, 20) * map[33].read<float>(k, 20, 12), p);
+    };
+    for (int y = 0; y < n; ++y)
+        for (int x = 0; x < n; ++x)
+        {
+            auto a = sample(x,y), b = sample(x+1,y), c = sample(x+1,y+1), d = sample(x,y+1);
+            if ((x+y)%2) mesh.insert(mesh.end(), {a,b,d,b,c,d});
+            else mesh.insert(mesh.end(), {a,b,c,a,c,d});
+        }
+}
+
+void AddModel(World &world, const Map &map, int model, Vec origin)
+{
+    int first = map[14].read<int>(model, 48, 40);
+    int count = map[14].read<int>(model, 48, 44);
+    if (first < 0 || count < 0 || int64_t(first) + count > int64_t(map[7].size / 56))
+        throw std::runtime_error("Invalid model");
+    for (int i = 0; i < count; ++i) AddFace(world, map, first + i, origin);
+}
+}
+
+World LoadWorld(const char *path)
+{
+    Map map(path);
+    World world;
+    auto light = map[8];
+    for (size_t i = 0; i < light.size / 4; ++i)
+    {
+        auto rgb = light.read<std::array<uint8_t, 4>>(i);
+        float value = (rgb[0] + rgb[1] + rgb[2]) / 3.f;
+        world.lighting.push_back(std::ldexp(value, int8_t(rgb[3])));
+    }
+    AddModel(world, map, 0, {});
+    std::string entities = map[0].string(0);
+    std::regex block("\\{[^{}]*\\}");
+    bool found = false;
+    for (std::sregex_iterator it(entities.begin(), entities.end(), block), end; it != end; ++it)
+    {
+        auto entity = it->str();
+        auto type = Property(entity, "classname");
+        if (type == "info_player_start")
+        {
+            world.spawn = ParseVector(Property(entity, "origin")) + Vec{0,0,64};
+            world.yaw = ParseVector(Property(entity, "angles")).y;
+            found = true;
+        }
+        if (type == "func_brush" || type == "func_rotating")
+        {
+            auto model = Property(entity, "model");
+            if (model.starts_with("*"))
+                AddModel(world, map, std::stoi(model.substr(1)), ParseVector(Property(entity, "origin")));
+        }
+    }
+    if (!found || world.vertices.empty() || world.lighting.empty())
+        throw std::runtime_error("Expected a lit map with a player start");
+    return world;
+}
